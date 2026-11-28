@@ -371,7 +371,7 @@ html[data-set-locked] .page[data-page="settings"]{overflow:hidden}
 
 /* ---------- office map ---------- */
 .map-body{flex:1;min-height:0;display:flex;gap:14px}
-.map-plan{flex:none;height:100%;aspect-ratio:1/1;min-width:0}
+.map-plan{flex:none;height:100%;aspect-ratio:996/986;min-width:0}
 .mp-svg{width:100%;height:100%;display:block;overflow:visible}
 .mp-shell{fill:none;stroke:var(--line);stroke-width:10}
 .mp-room{cursor:pointer}
@@ -417,10 +417,13 @@ html[data-set-locked] .page[data-page="settings"]{overflow:hidden}
 .vseg{display:flex;gap:6px}
 .vseg .chip{min-height:38px;padding:0 12px;display:inline-flex;align-items:center;gap:6px}
 .vseg .ico{width:18px;height:18px}
-.card.mapview{padding:10px 12px}
+.card.mapview{padding:4px 8px}
 .card.mapview .map-body{gap:12px}
 .map-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .map-side .master-pill{align-self:flex-start}
 .mp-lights{margin-top:6px}
 .mp-lights .lbtn{min-height:64px}
 @media (max-width:760px){.card-head{flex-wrap:wrap}.head-tools{flex-wrap:wrap}}
+
+.page:has(.card.mapview){padding-top:0;padding-bottom:4px}
+@media (max-height:560px){.card.mapview .map-body{gap:10px}.tabbtn{min-height:46px}.tabbar{padding-top:4px}}

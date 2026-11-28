@@ -11,7 +11,7 @@
   const ROOMS = [
     { id: 'office1', x: 22, y: 128, w: 283, h: 240, group: 'office1', ac: ['dev1'], bulbs: [[.3, .62], [.7, .62]], lab: [.5, .15], acAt: [[.5, .87]] },
     { id: 'office2', x: 22, y: 372, w: 283, h: 236, group: 'office2', ac: ['dev2'], bulbs: [[.3, .62], [.7, .62]], lab: [.5, .15], acAt: [[.5, .87]] },
-    { id: 'office3', x: 22, y: 612, w: 283, h: 345, group: 'office3', ac: ['office3'], bulbs: [[.3, .42], [.7, .42]], lab: [.5, .08], acAt: [[.5, .3]] },
+    { id: 'office3', x: 22, y: 612, w: 283, h: 374, group: 'office3', ac: ['office3'], bulbs: [[.3, .42], [.7, .42]], lab: [.5, .08], acAt: [[.5, .3]] },
     { id: 'common', x: 322, y: 128, w: 316, h: 580, group: 'common', ac: ['main'], bulbs: [[.3, .24], [.7, .24]], lab: [.5, .42], acAt: [[.5, .6]] },
     { id: 'kitchenette', x: 660, y: 128, w: 305, h: 222, group: 'kitchenette', ac: ['main'], bulbs: [[.28, .7], [.72, .7]], lab: [.45, .32], acAt: [] },
     { id: 'office4', x: 660, y: 356, w: 305, h: 630, group: 'office4', ac: ['office4', 'office5'], bulbs: [[.5, .27], [.5, .76]], lab: [.5, .06], acAt: [[.2, .17], [.2, .62]] },
@@ -74,7 +74,7 @@
       </g>`;
     }).join('');
 
-    return `<svg class="mp-svg" viewBox="0 4 1000 1000" role="img" aria-label="מפת המשרד">
+    return `<svg class="mp-svg" viewBox="2 12 996 986" role="img" aria-label="מפת המשרד">
       <defs><radialGradient id="mp-glow"><stop offset="0" style="stop-color:var(--warm);stop-opacity:.55"/><stop offset="1" style="stop-color:var(--warm);stop-opacity:0"/></radialGradient></defs>
       <rect class="mp-shell" x="10" y="112" width="978" height="880" rx="14"/>
       ${rooms}${furn}</svg>`;

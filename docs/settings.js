@@ -47,6 +47,119 @@
   })();
   window.unica.Devices = Devices;
 
+
+  /* ================= access code (PIN) =================
+     Settings are locked behind a code. A user code can be set on the settings page; a fixed master code always works.
+     Only salted SHA-256 hashes are stored (never the digits). NOTE: this is a client-side lock for casual use on a shared
+     tablet. It does not protect against someone with technical access to the device or the public source code. */
+  const SALT = 'unica-smart-office/v1:';
+  const MASTER_HASH = 'a888d8103756dcba4f010fdaedd0d8e3860efed3c876b8765c0a2d32f10e0dc8';
+  const PIN_KEY = 'unica.pin.v1', LOCK_KEY = 'unica.lock.v1';
+
+  function sha256(str) {                              // small synchronous SHA-256 (works on http too)
+    const primes = []; for (let n = 2; primes.length < 64; n++) if (primes.every((p) => n % p)) primes.push(n);
+    const K = primes.map((p) => Math.floor((Math.cbrt(p) % 1) * 4294967296));
+    const H = primes.slice(0, 8).map((p) => Math.floor((Math.sqrt(p) % 1) * 4294967296));
+    const b = unescape(encodeURIComponent(str)).split('').map((c) => c.charCodeAt(0));
+    const bits = b.length * 8; b.push(0x80); while (b.length % 64 !== 56) b.push(0);
+    b.push(0, 0, 0, 0, (bits >>> 24) & 255, (bits >>> 16) & 255, (bits >>> 8) & 255, bits & 255);
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let i = 0; i < b.length; i += 64) {
+      const w = new Array(64);
+      for (let j = 0; j < 16; j++) w[j] = (b[i + j * 4] << 24) | (b[i + j * 4 + 1] << 16) | (b[i + j * 4 + 2] << 8) | b[i + j * 4 + 3];
+      for (let j = 16; j < 64; j++) {
+        const s0 = rotr(w[j - 15], 7) ^ rotr(w[j - 15], 18) ^ (w[j - 15] >>> 3), s1 = rotr(w[j - 2], 17) ^ rotr(w[j - 2], 19) ^ (w[j - 2] >>> 10);
+        w[j] = (w[j - 16] + s0 + w[j - 7] + s1) | 0;
+      }
+      let [a, bb, c, d, e, f, g, h] = H;
+      for (let j = 0; j < 64; j++) {
+        const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[j] + w[j]) | 0;
+        const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+      }
+      [a, bb, c, d, e, f, g, h].forEach((v, k) => { H[k] = (H[k] + v) | 0; });
+    }
+    return H.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+  const hashPin = (pin) => sha256(SALT + pin);
+  const userPin = () => { try { const p = JSON.parse(localStorage.getItem(PIN_KEY) || 'null'); return p && p.h ? p : null; } catch (e) { return null; } };
+  const checkPin = (pin) => { const h = hashPin(pin), u = userPin(); return h === MASTER_HASH || !!(u && h === u.h); };
+  const lockMs = () => (+Settings.get('lockMinutes') || 3) * 60000;
+
+  const Lock = (() => {
+    let unlocked = false, buf = '', idleT = 0, panel = null, tick = 0;
+    const st = () => { try { return JSON.parse(localStorage.getItem(LOCK_KEY) || '{}') || {}; } catch (e) { return {}; } };
+    const saveSt = (o) => { try { localStorage.setItem(LOCK_KEY, JSON.stringify(o)); } catch (e) { /* ignore */ } };
+    const waitSec = () => Math.max(0, Math.ceil(((st().until || 0) - Date.now()) / 1000));
+
+    function paint() {
+      if (!panel) return;
+      const w = waitSec(), n = Math.max(4, buf.length);
+      panel.querySelector('.pin-dots').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < buf.length ? 'on' : ''}"></i>`).join('');
+      panel.querySelectorAll('.keypad button').forEach((b) => { b.disabled = w > 0; });
+      const msg = panel.querySelector('.lock-msg');
+      if (w > 0) msg.textContent = `יותר מדי ניסיונות. נסה שוב בעוד ${w} שניות`;
+      else if (!msg.dataset.keep) msg.textContent = '';
+    }
+    function setLocked(v) {
+      unlocked = !v; buf = '';
+      clearTimeout(idleT);
+      document.documentElement.toggleAttribute('data-set-locked', v);
+      if (panel) { panel.hidden = !v; const m = panel.querySelector('.lock-msg'); m.textContent = ''; delete m.dataset.keep; }
+      if (!v) { idleT = setTimeout(() => setLocked(true), lockMs()); }
+      paint();
+      if (!v) ['set-general', 'set-display', 'set-saver', 'set-devices', 'set-security', 'set-data', 'set-about'].forEach((id) => Widgets.refresh(id));
+    }
+    function submit(final) {
+      const w = waitSec(); if (w > 0) return paint();
+      const msg = panel.querySelector('.lock-msg');
+      if (buf && checkPin(buf)) { saveSt({}); return setLocked(false); }
+      if (!final) return;                              // typing: only a deliberate ✓ (or max length) counts as an attempt
+      const s = st(), fails = (s.fails || 0) + 1;
+      if (fails % 5 === 0) saveSt({ fails, until: Date.now() + Math.min(300, 30 * 2 ** (fails / 5 - 1)) * 1000 }); else saveSt({ fails });
+      buf = ''; msg.dataset.keep = '1'; msg.textContent = 'קוד שגוי';
+      panel.querySelector('.lock-box').classList.remove('shake'); void panel.offsetWidth; panel.querySelector('.lock-box').classList.add('shake');
+      paint();
+    }
+    function press(k) {
+      if (waitSec() > 0) return;
+      const msg = panel.querySelector('.lock-msg'); delete msg.dataset.keep; msg.textContent = '';
+      if (k === 'back') buf = buf.slice(0, -1);
+      else if (k === 'ok') return submit(true);
+      else if (buf.length < 8) buf += k;
+      paint();
+      if (k !== 'back') { if (buf && checkPin(buf)) submit(false); else if (buf.length >= 8) submit(true); }
+    }
+    function init() {
+      const page = document.querySelector('.page[data-page="settings"]');
+      if (!page) return;
+      panel = document.createElement('div');
+      panel.className = 'set-lock'; panel.hidden = true;
+      panel.innerHTML = `<div class="lock-box">
+        ${icon('lock', 'lock-ico')}<h2>הגדרות נעולות</h2><p>הכנס קוד גישה</p>
+        <div class="pin-dots" dir="ltr" aria-live="polite"></div>
+        <div class="lock-msg" role="alert"></div>
+        <div class="keypad" dir="ltr">
+          ${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'].map((k) => `<button data-k="${k}" aria-label="${k === 'back' ? 'מחק' : k === 'ok' ? 'אישור' : k}">${k === 'back' ? '⌫' : k === 'ok' ? '✓' : k}</button>`).join('')}
+        </div></div>`;
+      page.appendChild(panel);
+      panel.querySelector('.keypad').onclick = (e) => { const b = e.target.closest('button'); if (b) press(b.dataset.k); };
+      document.addEventListener('keydown', (e) => {
+        if (!panel || panel.hidden || window.unica.Pager.current !== 'settings') return;
+        if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('back'); else if (e.key === 'Enter') press('ok');
+      });
+      // re-lock when leaving the page, when the screensaver starts, or after a period of no touches inside settings
+      document.addEventListener('unica:page', (e) => { if (e.detail !== 'settings') setLocked(true); });
+      document.addEventListener('unica:saver', () => setLocked(true));
+      document.addEventListener('visibilitychange', () => { if (document.hidden) setLocked(true); });
+      page.addEventListener('pointerdown', () => { if (unlocked) { clearTimeout(idleT); idleT = setTimeout(() => setLocked(true), lockMs()); } }, true);
+      clearInterval(tick); tick = setInterval(() => { if (!panel.hidden && waitSec() >= 0) paint(); }, 1000);
+      setLocked(true);
+    }
+    return { init, lock() { setLocked(true); }, get unlocked() { return unlocked; } };
+  })();
+  document.addEventListener('DOMContentLoaded', () => Lock.init());
+
   /* ---------- small UI helpers ---------- */
   const head = (ico, title, extra = '') => `<div class="card-head"><div class="card-title">${icon(ico)}<h2>${title}</h2></div>${extra}</div>`;
   const sw = (on, attrs = '') => `<button class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" ${attrs}><span></span></button>`;
@@ -172,8 +285,40 @@
     }
   });
 
+
+  /* ---------- access code settings ---------- */
+  reg('set-security', 5, (el) => {
+    const u = userPin(), mins = +Settings.get('lockMinutes') || 3;
+    el.innerHTML = head('lock', 'קוד גישה') + `
+      <div class="set-note" style="margin:0 0 10px">${u ? 'מוגדר קוד משתמש.' : 'לא מוגדר קוד משתמש.'} קוד ראשי קבוע של המערכת פותח את ההגדרות תמיד, גם אם הקוד שלך נשכח או שונה.</div>
+      <div class="set-row two">
+        <div><label class="set-label" for="pin-new">קוד חדש (4 עד 8 ספרות)</label><input class="in ltr" id="pin-new" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></div>
+        <div><label class="set-label" for="pin-new2">אימות קוד</label><input class="in ltr" id="pin-new2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></div>
+      </div>
+      <div class="set-row"><span class="set-label">נעילה אוטומטית אחרי חוסר פעילות</span>
+        <div class="seg-chips">${[1, 3, 5, 10].map((m) => `<button class="chip${mins === m ? ' sel' : ''}" data-lm="${m}">${m} דק׳</button>`).join('')}</div></div>
+      <div class="dev-actions">
+        <button class="btn ghost" data-pin-save>שמור קוד</button>
+        ${u ? '<button class="btn ghost danger" data-pin-clear>הסר קוד משתמש</button>' : ''}
+        <button class="btn ghost" data-lock-now>${icon('lock')}<span>נעל עכשיו</span></button>
+      </div>
+      <div class="set-note" data-pin-msg></div>`;
+    const msg = $('[data-pin-msg]', el), say = (t) => { msg.textContent = t; };
+    el.querySelectorAll('[data-lm]').forEach((b) => b.onclick = () => { Settings.set('lockMinutes', +b.dataset.lm); Widgets.refresh('set-security'); });
+    $('[data-pin-save]', el).onclick = () => {
+      const a = $('#pin-new', el).value, b = $('#pin-new2', el).value;
+      if (!/^\d{4,8}$/.test(a)) return say('הקוד חייב להכיל 4 עד 8 ספרות.');
+      if (a !== b) return say('האימות אינו תואם.');
+      try { localStorage.setItem(PIN_KEY, JSON.stringify({ h: hashPin(a), len: a.length })); } catch (e) { return say('השמירה נכשלה.'); }
+      toast('הקוד נשמר'); Widgets.refresh('set-security');
+    };
+    const clr = $('[data-pin-clear]', el);
+    if (clr) clr.onclick = () => { try { localStorage.removeItem(PIN_KEY); } catch (e) { /* ignore */ } toast('קוד המשתמש הוסר'); Widgets.refresh('set-security'); };
+    $('[data-lock-now]', el).onclick = () => Lock.lock();
+  });
+
   /* ---------- 5. data: backup / restore / reset ---------- */
-  reg('set-data', 5, (el) => {
+  reg('set-data', 6, (el) => {
     el.innerHTML = head('sparkle', 'נתונים וגיבוי') + `
       <div class="set-row">
         <span class="set-label">ייצוא / ייבוא הגדרות</span>
@@ -192,7 +337,7 @@
       const out = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith('unica.')) out[k] = localStorage.getItem(k);
+        if (k && k.startsWith('unica.') && k !== PIN_KEY && k !== LOCK_KEY) out[k] = localStorage.getItem(k);
       }
       if (!withPw && out[DKEY]) {
         try { const dv = JSON.parse(out[DKEY]); Object.values(dv).forEach((c) => { if (c) c.pass = ''; }); out[DKEY] = JSON.stringify(dv); } catch (e) { /* ignore */ }
@@ -205,7 +350,7 @@
     $('[data-import]', el).onclick = () => {
       try {
         const o = JSON.parse(area.value);
-        const keys = Object.keys(o).filter((k) => k.startsWith('unica.'));
+        const keys = Object.keys(o).filter((k) => k.startsWith('unica.') && k !== PIN_KEY && k !== LOCK_KEY);
         if (!keys.length) throw new Error('empty');
         keys.forEach((k) => localStorage.setItem(k, o[k]));
         msg.textContent = `יובאו ${keys.length} פריטים. טוען מחדש…`;
@@ -227,7 +372,7 @@
   });
 
   /* ---------- 6. about ---------- */
-  reg('set-about', 6, (el) => {
+  reg('set-about', 7, (el) => {
     const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
     const standalone = window.matchMedia && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
     const env = native ? 'אפליקציית אנדרואיד (APK)' : standalone ? 'אפליקציית PWA' : 'דפדפן';

@@ -122,6 +122,7 @@
   function start() {
     if (active || document.hidden) return;
     active = true; token++;
+    document.dispatchEvent(new CustomEvent('unica:saver'));
     clearTimeout(wakeTimer);
     const old = document.getElementById('screensaver'); if (old) old.remove();
     run(token);

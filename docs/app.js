@@ -159,7 +159,10 @@
         b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
         if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       });
-      if (id && id !== active) { active = id; try { localStorage.setItem(LAST_PAGE_KEY, id); } catch (e) { /* ignore */ } }
+      if (id && id !== active) {
+        active = id; try { localStorage.setItem(LAST_PAGE_KEY, id); } catch (e) { /* ignore */ }
+        document.dispatchEvent(new CustomEvent('unica:page', { detail: id }));
+      }
     }
     function goto(id, instant) {
       const el = pageEl(id);

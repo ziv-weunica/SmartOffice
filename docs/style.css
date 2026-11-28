@@ -303,3 +303,25 @@ select.in{appearance:auto}
 .about{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0 0 12px}
 .about dt{color:var(--muted)}.about dd{margin:0}
 @media (max-width:760px){.tabbtn{min-width:50px}.tabbtn span{font-size:.76rem}.set-row.two{grid-template-columns:1fr}}
+
+/* ---------- settings lock ---------- */
+html[data-set-locked] .page[data-page="settings"] .page-grid{display:none}
+html[data-set-locked] .page[data-page="settings"]{overflow:hidden}
+.set-lock{height:100%;display:grid;place-items:center}
+.set-lock[hidden]{display:none}
+.lock-box{width:min(340px,100%);display:flex;flex-direction:column;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--card-border);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow)}
+.lock-box h2{margin:0}
+.lock-box p{margin:0;color:var(--muted)}
+.lock-ico{width:34px;height:34px;color:var(--accent)}
+.pin-dots{display:flex;gap:12px;height:18px;align-items:center}
+.pin-dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--muted);transition:.15s}
+.pin-dots i.on{background:var(--accent);border-color:var(--accent)}
+.lock-msg{min-height:1.3em;color:#d9534f;font-size:.9rem;text-align:center}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+.keypad button{min-height:50px;border-radius:14px;background:var(--card-2);border:1px solid var(--line);font-size:1.4rem;font-weight:500}
+.keypad button:active{transform:scale(.95);background:var(--accent-dim)}
+.keypad button:disabled{opacity:.35}
+.keypad button[data-k="ok"]{background:var(--accent);color:var(--on-accent);border:0}
+.lock-box.shake{animation:shake .4s}
+@keyframes shake{20%{transform:translateX(-10px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
+@media (max-height:560px){.lock-box{padding:10px 16px;gap:4px}.keypad button{min-height:42px;font-size:1.2rem}.lock-ico{width:26px;height:26px}.lock-box p{display:none}}

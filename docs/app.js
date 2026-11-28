@@ -30,6 +30,7 @@
     sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
     radio: '<rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="16" cy="14" r="2.5"/><path d="M7 12h4M7 15h4M5 8l13-5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>'
   };
@@ -136,6 +137,7 @@
   /* ---------- pages (swipe pager) + widget registry ---------- */
   const PAGES = [
     { id: 'media', label: 'מדיה', icon: 'radio' },
+    { id: 'map', label: 'מפה', icon: 'map' },
     { id: 'lights', label: 'תאורה', icon: 'bulb' },
     { id: 'climate', label: 'מיזוג', icon: 'snow' },
     { id: 'blinds', label: 'תריסים', icon: 'blinds' },
@@ -252,7 +254,7 @@
   })();
 
   /* a widget whose state lives under home.<id> re-renders when its path changes */
-  const ROOT_WIDGETS = { lights: ['lights'], groups: ['lights'], climate: ['climate'], blinds: ['blinds'], security: ['security'], energy: ['energy'], power: ['lights', 'climate'] };
+  const ROOT_WIDGETS = { lights: ['lights', 'map'], groups: ['lights', 'map'], climate: ['climate', 'map'], blinds: ['blinds'], security: ['security'], energy: ['energy'], power: ['lights', 'climate', 'map'] };
   const NO_RERENDER = ['radio']; // never torn down by scenes
   home.on((path) => {
     if (path === '*') return Widgets.refreshAll(NO_RERENDER);

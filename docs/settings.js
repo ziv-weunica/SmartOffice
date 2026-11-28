@@ -263,11 +263,11 @@
   const testState = {};                                 // id -> last test result html
   const gName = (g) => home.get(`groups.lights.${g}.name`) || g;
   const entities = () => [
-    { id: 'power.lights', name: home.get('power.lights.name'), kind: 'הזנת חשמל לכל התאורה', sec: 'מתגים ראשיים' },
-    { id: 'power.climate', name: home.get('power.climate.name'), kind: 'הזנת חשמל לכל המזגנים', sec: 'מתגים ראשיים' },
-    ...home.keys('lights').map((k) => ({ id: 'lights.' + k, name: `${gName(home.get(`lights.${k}.group`))} · ${home.get(`lights.${k}.name`)}`, kind: 'מתג תאורה (הדלקה / כיבוי)', sec: 'תאורה' })),
-    ...home.keys('climate').map((k) => ({ id: 'climate.' + k, name: home.get(`climate.${k}.name`), kind: 'מזגן', sec: 'מיזוג' })),
-    ...home.keys('blinds').map((k) => ({ id: 'blinds.' + k, name: home.get(`blinds.${k}.name`), kind: 'תריס', sec: 'תריסים' }))
+    { id: 'power.lights', name: home.get('power.lights.name'), kind: 'הזנת חשמל לכל התאורה', sec: 'מתגים ראשיים', stage: 1 },
+    { id: 'power.climate', name: home.get('power.climate.name'), kind: 'הזנת חשמל לכל המזגנים', sec: 'מתגים ראשיים', stage: 1 },
+    ...home.keys('lights').map((k) => ({ id: 'lights.' + k, name: `${gName(home.get(`lights.${k}.group`))} · ${home.get(`lights.${k}.name`)}`, kind: 'מתג תאורה (הדלקה / כיבוי)', sec: 'תאורה', stage: 2 })),
+    ...home.keys('climate').map((k) => ({ id: 'climate.' + k, name: home.get(`climate.${k}.name`), kind: 'מזגן', sec: 'מיזוג', stage: 2 })),
+    ...home.keys('blinds').map((k) => ({ id: 'blinds.' + k, name: home.get(`blinds.${k}.name`), kind: 'תריס', sec: 'תריסים', stage: 2 }))
   ];
 
   reg('set-devices', 4, (el) => {
@@ -279,7 +279,7 @@
       return secHead + `<div class="dev${open ? ' open' : ''}" data-id="${e.id}">
         <button class="dev-head" data-toggle="${e.id}">
           <span class="dev-name">${esc(e.name)}<small>${e.kind}</small></span>
-          <span class="dev-state${on ? ' ok' : ''}">${on ? esc(c.host) : 'לא מחובר'}</span>
+          <span class="dev-state${on ? ' ok' : ''}"><span class="stage s${e.stage}">שלב ${e.stage}</span>${on ? esc(c.host) : 'לא מחובר'}</span>
         </button>
         ${open ? `<div class="dev-form">
           <div class="set-row two">
@@ -306,7 +306,7 @@
       </div>`;
     }).join('');
     el.innerHTML = head('plug', 'חיבורי מכשירים', '<span class="tag">Shelly</span>') + `<div class="devs">${rows}</div>
-      <div class="set-note">הכתובות והסיסמאות נשמרות רק בטאבלט הזה, ולא עולות ל-GitHub. השליטה האמיתית במכשירים תתחבר אחרי שנגדיר את הרכיבים. לכל מתג תאורה ולכל מתג ראשי אפשר להגדיר רכיב Shelly נפרד.</div>`;
+      <div class="set-note">הכתובות והסיסמאות נשמרות רק בטאבלט הזה, ולא עולות ל-GitHub. השליטה האמיתית במכשירים תתחבר אחרי שנגדיר את הרכיבים. שלב 1: מתחברים רק שני המתגים הראשיים (הזנת תאורה והזנת מזגנים). שלב 2: בהמשך מחברים כל מתג בנפרד.</div>`;
 
     el.querySelectorAll('[data-toggle]').forEach((b) => b.onclick = () => { editing = editing === b.dataset.toggle ? null : b.dataset.toggle; Widgets.refresh('set-devices'); });
     const form = () => {

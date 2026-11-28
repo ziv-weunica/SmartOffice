@@ -84,7 +84,10 @@
   const hashPin = (pin) => sha256(SALT + pin);
   const userPin = () => { try { const p = JSON.parse(localStorage.getItem(PIN_KEY) || 'null'); return p && p.h ? p : null; } catch (e) { return null; } };
   const checkPin = (pin) => { const h = hashPin(pin), u = userPin(); return h === MASTER_HASH || !!(u && h === u.h); };
-  const lockMs = () => (+Settings.get('lockMinutes') || 3) * 60000;
+  /* auto-lock minutes: 0 = never lock automatically (only the manual lock button, or an app restart) */
+  const lockMinutes = () => { const v = Settings.get('lockMinutes'); return v == null ? 3 : +v; };
+  const autoLock = () => lockMinutes() > 0;
+  const lockMs = () => lockMinutes() * 60000;
 
   const Lock = (() => {
     let unlocked = false, buf = '', idleT = 0, panel = null, tick = 0;
@@ -106,7 +109,7 @@
       clearTimeout(idleT);
       document.documentElement.toggleAttribute('data-set-locked', v);
       if (panel) { panel.hidden = !v; const m = panel.querySelector('.lock-msg'); m.textContent = ''; delete m.dataset.keep; }
-      if (!v) { idleT = setTimeout(() => setLocked(true), lockMs()); }
+      if (!v && autoLock()) { idleT = setTimeout(() => setLocked(true), lockMs()); }
       paint();
       if (!v) ['set-general', 'set-display', 'set-saver', 'set-devices', 'set-security', 'set-data', 'set-about'].forEach((id) => Widgets.refresh(id));
     }
@@ -149,10 +152,10 @@
         if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('back'); else if (e.key === 'Enter') press('ok');
       });
       // re-lock when leaving the page, when the screensaver starts, or after a period of no touches inside settings
-      document.addEventListener('unica:page', (e) => { if (e.detail !== 'settings') setLocked(true); });
-      document.addEventListener('unica:saver', () => setLocked(true));
-      document.addEventListener('visibilitychange', () => { if (document.hidden) setLocked(true); });
-      page.addEventListener('pointerdown', () => { if (unlocked) { clearTimeout(idleT); idleT = setTimeout(() => setLocked(true), lockMs()); } }, true);
+      document.addEventListener('unica:page', (e) => { if (e.detail !== 'settings' && autoLock()) setLocked(true); });
+      document.addEventListener('unica:saver', () => { if (autoLock()) setLocked(true); });
+      document.addEventListener('visibilitychange', () => { if (document.hidden && autoLock()) setLocked(true); });
+      page.addEventListener('pointerdown', () => { if (unlocked && autoLock()) { clearTimeout(idleT); idleT = setTimeout(() => setLocked(true), lockMs()); } }, true);
       clearInterval(tick); tick = setInterval(() => { if (!panel.hidden && waitSec() >= 0) paint(); }, 1000);
       setLocked(true);
     }
@@ -288,7 +291,7 @@
 
   /* ---------- access code settings ---------- */
   reg('set-security', 5, (el) => {
-    const u = userPin(), mins = +Settings.get('lockMinutes') || 3;
+    const u = userPin(), mins = lockMinutes();
     el.innerHTML = head('lock', 'קוד גישה') + `
       <div class="set-note" style="margin:0 0 10px">${u ? 'מוגדר קוד משתמש.' : 'לא מוגדר קוד משתמש.'} קוד ראשי קבוע של המערכת פותח את ההגדרות תמיד, גם אם הקוד שלך נשכח או שונה.</div>
       <div class="set-row two">
@@ -296,7 +299,8 @@
         <div><label class="set-label" for="pin-new2">אימות קוד</label><input class="in ltr" id="pin-new2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></div>
       </div>
       <div class="set-row"><span class="set-label">נעילה אוטומטית אחרי חוסר פעילות</span>
-        <div class="seg-chips">${[1, 3, 5, 10].map((m) => `<button class="chip${mins === m ? ' sel' : ''}" data-lm="${m}">${m} דק׳</button>`).join('')}</div></div>
+        <div class="seg-chips">${[1, 3, 5, 10].map((m) => `<button class="chip${mins === m ? ' sel' : ''}" data-lm="${m}">${m} דק׳</button>`).join('')}<button class="chip${mins === 0 ? ' sel' : ''}" data-lm="0">ללא נעילה אוטומטית</button></div>
+        ${mins === 0 ? '<div class="set-note">ההגדרות יישארו פתוחות עד שתלחץ "נעל עכשיו" או עד הפעלה מחדש של האפליקציה.</div>' : ''}</div>
       <div class="dev-actions">
         <button class="btn ghost" data-pin-save>שמור קוד</button>
         ${u ? '<button class="btn ghost danger" data-pin-clear>הסר קוד משתמש</button>' : ''}

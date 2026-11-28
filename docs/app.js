@@ -30,6 +30,7 @@
     sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
     radio: '<rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="16" cy="14" r="2.5"/><path d="M7 12h4M7 15h4M5 8l13-5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>'
   };
   const icon = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -117,7 +118,8 @@
     { id: 'climate', label: 'מיזוג', icon: 'snow' },
     { id: 'blinds', label: 'תריסים', icon: 'blinds' },
     { id: 'security', label: 'אבטחה', icon: 'shield' },
-    { id: 'energy', label: 'אנרגיה', icon: 'bolt' }
+    { id: 'energy', label: 'אנרגיה', icon: 'bolt' },
+    { id: 'settings', label: 'הגדרות', icon: 'gear' }
   ];
   const LAST_PAGE_KEY = 'unica.page.v1';
 
@@ -405,9 +407,34 @@
     return true;
   }
 
+  /* ---------- system settings (persisted) ---------- */
+  const SETTINGS_KEY = 'unica.settings.v1';
+  const SETTING_DEFAULTS = { officeName: 'Smart Office', themeFrom: 7, themeTo: 17 };
+  const Settings = {
+    _s: null,
+    all() {
+      if (!Settings._s) {
+        let s = null; try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch (e) { /* ignore */ }
+        Settings._s = Object.assign({}, SETTING_DEFAULTS, s && typeof s === 'object' ? s : {});
+      }
+      return Settings._s;
+    },
+    get(k) { return Settings.all()[k]; },
+    set(k, v) {
+      Settings.all()[k] = v;
+      try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(Settings._s)); } catch (e) { /* ignore */ }
+      Settings.apply();
+      if (k === 'themeFrom' || k === 'themeTo') Theme.apply();
+    },
+    reset() { Settings._s = null; try { localStorage.removeItem(SETTINGS_KEY); } catch (e) { /* ignore */ } Settings.apply(); Theme.apply(); },
+    apply() { const b = $('.brand-sub'); if (b) b.textContent = Settings.get('officeName') || SETTING_DEFAULTS.officeName; }
+  };
+  /* is this hour inside the light window? works for windows that wrap past midnight too */
+  const inLightWindow = (h, f, t) => (f === t ? false : f < t ? h >= f && h < t : h >= f || h < t);
+
   /* ---------- theme: dark / light / auto (by time of day) ---------- */
   const THEME_KEY = 'unica.theme.v1';                 // saved mode: 'dark' | 'light' | 'auto'
-  const LIGHT_FROM = 7, LIGHT_TO = 17;                // auto: light from 07:00 until 17:00, dark otherwise
+  // auto mode: light between Settings themeFrom and themeTo (default 07:00 to 17:00), dark otherwise
   const MODE_LABEL = { dark: 'כהה', auto: 'אוטומטי', light: 'בהיר' };
   const Theme = {
     mode() {
@@ -417,7 +444,7 @@
     /* the look actually shown right now */
     get() {
       const m = Theme.mode();
-      if (m === 'auto') { const h = new Date().getHours(); return h >= LIGHT_FROM && h < LIGHT_TO ? 'light' : 'dark'; }
+      if (m === 'auto') return inLightWindow(new Date().getHours(), +Settings.get('themeFrom'), +Settings.get('themeTo')) ? 'light' : 'dark';
       return m;
     },
     apply() {
@@ -434,7 +461,7 @@
       m = m === 'light' || m === 'auto' ? m : 'dark';
       try { localStorage.setItem(THEME_KEY, m); } catch (e) { /* ignore */ }
       Theme.apply();
-      toast('תצוגה: ' + MODE_LABEL[m] + (m === 'auto' ? ` · בהיר מ-${String(LIGHT_FROM).padStart(2, '0')}:00 עד ${LIGHT_TO}:00` : ''));
+      toast('תצוגה: ' + MODE_LABEL[m] + (m === 'auto' ? ` · בהיר מ-${String(Settings.get('themeFrom')).padStart(2, '0')}:00 עד ${String(Settings.get('themeTo')).padStart(2, '0')}:00` : ''));
     },
     set(m) { Theme.setMode(m); }                       // backwards compatible alias
   };
@@ -458,7 +485,7 @@
   /* ---------- public API ---------- */
   window.Widgets = Widgets;
   window.unica = Object.assign(window.unica || {}, {
-    home, Widgets, Pager, Theme, icon, esc, toast,
+    home, Widgets, Pager, Theme, Settings, icon, esc, toast,
     scene: applyScene,
     lights: {
       all(on) { home.batch(() => home.keys('lights').forEach((r) => home.set(`lights.${r}.on`, !!on))); },
@@ -472,6 +499,7 @@
   /* ---------- boot ---------- */
   function boot() {
     renderScenes();
+    Settings.apply();
     tickClock(); setInterval(tickClock, 1000);
     Pager.init();
     Widgets.list.forEach((w) => Widgets.mount(w));

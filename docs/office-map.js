@@ -17,6 +17,9 @@
     { id: 'office4', x: 660, y: 356, w: 305, h: 630, group: 'office4', ac: ['office4', 'office5'], bulbs: [[.5, .27], [.5, .76]], lab: [.5, .06], acAt: [[.2, .17], [.2, .62]] },
     { id: 'meeting', x: 322, y: 716, w: 316, h: 270, group: 'meeting', ac: ['meeting'], bulbs: [[.18, .52], [.82, .52]], lab: [.5, .1], acAt: [[.5, .92]] }
   ];
+  const SX = 1.4;                                       // the plan is drawn wider than the real proportions so it can fill the screen
+  ROOMS.forEach((r) => { r.x *= SX; r.w *= SX; });
+  const X = (x) => x * SX;
   const BULB = 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z';
   const FLAKE = 'M12 2v20M4.2 7l15.6 10M19.8 7 4.2 17';
   let selected = 'office1';
@@ -28,24 +31,26 @@
 
   function planSvg() {
     const lp = home.get('power.lights.on'), cp = home.get('power.climate.on');
+    const R = (x, y, w, h) => `<rect x="${X(x)}" y="${y}" width="${w * SX}" height="${h}"/>`;
+    const C = (cx, cy, r) => `<circle cx="${X(cx)}" cy="${cy}" r="${r}"/>`;
     const furn = '<g class="mp-furn">' +
       /* office 1 + 2: long desks with two chairs */
-      '<rect x="118" y="150" width="70" height="190"/><circle cx="215" cy="190" r="26"/><circle cx="215" cy="305" r="26"/>' +
-      '<rect x="118" y="394" width="70" height="190"/><circle cx="215" cy="435" r="26"/><circle cx="215" cy="545" r="26"/>' +
+      R(118, 150, 70, 190) + C(215, 190, 26) + C(215, 305, 26) +
+      R(118, 394, 70, 190) + C(215, 435, 26) + C(215, 545, 26) +
       /* office 3: facing desks */
-      '<rect x="92" y="805" width="150" height="130"/><circle cx="60" cy="860" r="24"/><circle cx="274" cy="860" r="24"/>' +
+      R(92, 805, 150, 150) + C(60, 860, 24) + C(274, 860, 24) +
       /* office 4: two desk islands */
-      '<rect x="775" y="385" width="105" height="255"/><circle cx="745" cy="450" r="24"/><circle cx="745" cy="575" r="24"/><circle cx="910" cy="450" r="24"/><circle cx="910" cy="575" r="24"/>' +
-      '<rect x="775" y="715" width="105" height="255"/><circle cx="745" cy="780" r="24"/><circle cx="745" cy="905" r="24"/><circle cx="910" cy="780" r="24"/><circle cx="910" cy="905" r="24"/>' +
-      /* meeting room: round table */
-      '<circle cx="480" cy="850" r="62"/>' + [0, 60, 120, 180, 240, 300].map((a) => `<circle cx="${480 + 100 * Math.sin(a * Math.PI / 180)}" cy="${850 - 100 * Math.cos(a * Math.PI / 180)}" r="22"/>`).join('') +
+      R(775, 385, 105, 255) + C(745, 450, 24) + C(745, 575, 24) + C(910, 450, 24) + C(910, 575, 24) +
+      R(775, 715, 105, 255) + C(745, 780, 24) + C(745, 905, 24) + C(910, 780, 24) + C(910, 905, 24) +
+      /* meeting room: round table + six chairs (kept round) */
+      C(480, 850, 62) + [0, 60, 120, 180, 240, 300].map((a) => `<circle cx="${X(480) + 100 * Math.sin(a * Math.PI / 180)}" cy="${850 - 100 * Math.cos(a * Math.PI / 180)}" r="22"/>`).join('') +
       /* kitchenette counter + stools */
-      '<rect x="668" y="136" width="292" height="50"/><circle cx="915" cy="232" r="22"/><circle cx="915" cy="282" r="22"/>' +
-      /* doors */
-      '<path d="M305 215 H240 A65 65 0 0 1 305 150"/><path d="M305 600 H240 A65 65 0 0 0 305 535"/><path d="M305 705 H240 A65 65 0 0 0 305 640"/>' +
-      '<path d="M660 255 H725 A65 65 0 0 1 660 320"/><path d="M660 600 H725 A65 65 0 0 0 660 535"/><path d="M362 716 V786 A70 70 0 0 0 432 716"/>' +
-      '<path d="M432 128 V22 A106 106 0 0 1 538 128"/></g>' +
-      '<g class="mp-plant"><circle cx="585" cy="150" r="20"/><circle cx="610" cy="172" r="16"/><circle cx="565" cy="176" r="15"/></g>';
+      R(668, 136, 292, 50) + C(915, 232, 22) + C(915, 282, 22) +
+      /* doors: hinge position follows the wide plan, the swing keeps its real size */
+      `<path d="M${X(305)} 215 H${X(305) - 65} A65 65 0 0 1 ${X(305)} 150"/><path d="M${X(305)} 600 H${X(305) - 65} A65 65 0 0 0 ${X(305)} 535"/><path d="M${X(305)} 705 H${X(305) - 65} A65 65 0 0 0 ${X(305)} 640"/>` +
+      `<path d="M${X(660)} 255 H${X(660) + 65} A65 65 0 0 1 ${X(660)} 320"/><path d="M${X(660)} 600 H${X(660) + 65} A65 65 0 0 0 ${X(660)} 535"/><path d="M${X(362)} 716 V786 A70 70 0 0 0 ${X(362) + 70} 716"/>` +
+      `<path d="M${X(432)} 128 V22 A106 106 0 0 1 ${X(432) + 106} 128"/></g>` +
+      `<g class="mp-plant"><circle cx="${X(585)}" cy="150" r="20"/><circle cx="${X(585) + 25}" cy="172" r="16"/><circle cx="${X(585) - 20}" cy="176" r="15"/></g>`;
 
     const rooms = ROOMS.map((r) => {
       const ids = lightIds(r), on = ids.filter((k) => home.get(`lights.${k}.on`)).length;
@@ -74,9 +79,9 @@
       </g>`;
     }).join('');
 
-    return `<svg class="mp-svg" viewBox="2 12 996 986" role="img" aria-label="מפת המשרד">
+    return `<svg class="mp-svg" viewBox="3 12 1394 986" role="img" aria-label="מפת המשרד">
       <defs><radialGradient id="mp-glow"><stop offset="0" style="stop-color:var(--warm);stop-opacity:.55"/><stop offset="1" style="stop-color:var(--warm);stop-opacity:0"/></radialGradient></defs>
-      <rect class="mp-shell" x="10" y="112" width="978" height="880" rx="14"/>
+      <rect class="mp-shell" x="${X(10)}" y="112" width="${978 * SX}" height="880" rx="14"/>
       ${rooms}${furn}</svg>`;
   }
 

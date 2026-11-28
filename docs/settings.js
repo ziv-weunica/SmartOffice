@@ -111,7 +111,7 @@
       if (panel) { panel.hidden = !v; const m = panel.querySelector('.lock-msg'); m.textContent = ''; delete m.dataset.keep; }
       if (!v && autoLock()) { idleT = setTimeout(() => setLocked(true), lockMs()); }
       paint();
-      if (!v) ['set-general', 'set-display', 'set-saver', 'set-devices', 'set-security', 'set-data', 'set-about'].forEach((id) => Widgets.refresh(id));
+      if (!v) ['set-general', 'set-display', 'set-saver', 'set-power', 'set-names', 'set-devices', 'set-security', 'set-data', 'set-about'].forEach((id) => Widgets.refresh(id));
     }
     function submit(final) {
       const w = waitSec(); if (w > 0) return paint();
@@ -222,19 +222,61 @@
     $('[data-try]', el).onclick = () => { ss.setEnabled(true); setTimeout(() => ss.start(), 150); };
   });
 
+
+  /* ---------- master power switches ---------- */
+  reg('set-power', 3.5, (el) => {
+    const m = Settings.get('restoreMode') === 'last' ? 'last' : 'off';
+    el.innerHTML = head('bolt', 'מתגים ראשיים') + `
+      <div class="set-row"><span class="set-label">אחרי החזרת ההזנה (תאורה ומזגנים)</span>
+        <div class="seg-chips">
+          <button class="chip${m === 'off' ? ' sel' : ''}" data-rm="off">הכל מתחיל כבוי</button>
+          <button class="chip${m === 'last' ? ' sel' : ''}" data-rm="last">זכור את המצב הקודם</button>
+        </div></div>
+      <div class="set-note">המתג הראשי של התאורה והמתג הראשי של המזגנים מנתקים את החשמל. אחרי חיבור מחדש אפשר להדליק ולכוון כל פריט בנפרד.
+      ${m === 'off' ? 'כרגע כל מתג ומזגן מתחילים כבויים.' : 'כרגע כל פריט חוזר למצב שהיה בו לפני הניתוק.'}</div>`;
+    el.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { Settings.set('restoreMode', b.dataset.rm); Widgets.refresh('set-power'); });
+  });
+
+  /* ---------- names of areas and switches ---------- */
+  reg('set-names', 3.6, (el) => {
+    const inp = (path, val, ph) => `<input class="in" data-n="${path}" value="${esc(val)}" placeholder="${esc(ph || '')}" maxlength="30" autocomplete="off">`;
+    const lightRows = home.keys('groups.lights').map((g) => {
+      const sw = home.keys('lights').filter((k) => home.get(`lights.${k}.group`) === g);
+      return `<div class="nm-row">${inp(`groups.lights.${g}.name`, gName(g), 'שם האזור')}${sw.map((k) => inp(`lights.${k}.name`, home.get(`lights.${k}.name`), 'מתג')).join('')}</div>`;
+    }).join('');
+    const rows = (root) => home.keys(root).map((k) => `<div class="nm-row one">${inp(`${root}.${k}.name`, home.get(`${root}.${k}.name`))}</div>`).join('');
+    el.classList.add('names');
+    el.innerHTML = head('sparkle', 'שמות אזורים ומתגים') + `
+      <details><summary>תאורה (אזור + שני מתגים)</summary><div class="nm-body">${lightRows}</div></details>
+      <details><summary>מזגנים</summary><div class="nm-body">${rows('climate')}</div></details>
+      <details><summary>תריסים</summary><div class="nm-body">${rows('blinds')}</div></details>
+      <details><summary>מתגים ראשיים</summary><div class="nm-body">${rows('power')}</div></details>
+      <div class="set-note">השינוי נשמר כשעוזבים את השדה.</div>`;
+    el.querySelectorAll('[data-n]').forEach((i) => i.onchange = () => {
+      const v = i.value.trim(); if (!v) { i.value = home.get(i.dataset.n); return; }
+      home.set(i.dataset.n, v); Widgets.refresh('set-devices');
+    });
+  });
+
   /* ---------- 4. device connections ---------- */
   let editing = null;                                   // entity id whose form is open
   const testState = {};                                 // id -> last test result html
+  const gName = (g) => home.get(`groups.lights.${g}.name`) || g;
   const entities = () => [
-    ...home.keys('lights').map((k) => ({ id: 'lights.' + k, name: home.get(`lights.${k}.name`), kind: 'תאורה' })),
-    ...home.keys('blinds').map((k) => ({ id: 'blinds.' + k, name: home.get(`blinds.${k}.name`), kind: 'תריסים' }))
+    { id: 'power.lights', name: home.get('power.lights.name'), kind: 'הזנת חשמל לכל התאורה', sec: 'מתגים ראשיים' },
+    { id: 'power.climate', name: home.get('power.climate.name'), kind: 'הזנת חשמל לכל המזגנים', sec: 'מתגים ראשיים' },
+    ...home.keys('lights').map((k) => ({ id: 'lights.' + k, name: `${gName(home.get(`lights.${k}.group`))} · ${home.get(`lights.${k}.name`)}`, kind: 'מתג תאורה (הדלקה / כיבוי)', sec: 'תאורה' })),
+    ...home.keys('climate').map((k) => ({ id: 'climate.' + k, name: home.get(`climate.${k}.name`), kind: 'מזגן', sec: 'מיזוג' })),
+    ...home.keys('blinds').map((k) => ({ id: 'blinds.' + k, name: home.get(`blinds.${k}.name`), kind: 'תריס', sec: 'תריסים' }))
   ];
 
   reg('set-devices', 4, (el) => {
+    let lastSec = '';
     const rows = entities().map((e) => {
       const c = Devices.get(e.id), on = c && c.host;
       const open = editing === e.id;
-      return `<div class="dev${open ? ' open' : ''}" data-id="${e.id}">
+      const secHead = e.sec !== lastSec ? `<h3 class="dev-sec">${e.sec}</h3>` : ''; lastSec = e.sec;
+      return secHead + `<div class="dev${open ? ' open' : ''}" data-id="${e.id}">
         <button class="dev-head" data-toggle="${e.id}">
           <span class="dev-name">${esc(e.name)}<small>${e.kind}</small></span>
           <span class="dev-state${on ? ' ok' : ''}">${on ? esc(c.host) : 'לא מחובר'}</span>
@@ -264,7 +306,7 @@
       </div>`;
     }).join('');
     el.innerHTML = head('plug', 'חיבורי מכשירים', '<span class="tag">Shelly</span>') + `<div class="devs">${rows}</div>
-      <div class="set-note">הכתובות והסיסמאות נשמרות רק בטאבלט הזה, ולא עולות ל-GitHub. השליטה האמיתית במכשירים תתחבר אחרי שנגדיר את הרכיבים. מיזוג יתווסף בהמשך.</div>`;
+      <div class="set-note">הכתובות והסיסמאות נשמרות רק בטאבלט הזה, ולא עולות ל-GitHub. השליטה האמיתית במכשירים תתחבר אחרי שנגדיר את הרכיבים. לכל מתג תאורה ולכל מתג ראשי אפשר להגדיר רכיב Shelly נפרד.</div>`;
 
     el.querySelectorAll('[data-toggle]').forEach((b) => b.onclick = () => { editing = editing === b.dataset.toggle ? null : b.dataset.toggle; Widgets.refresh('set-devices'); });
     const form = () => {

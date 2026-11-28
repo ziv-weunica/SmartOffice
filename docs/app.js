@@ -46,12 +46,27 @@
   }
 
   /* ---------- home: device state in localStorage ---------- */
-  const STORE_KEY = 'unica.home.v2'; // v2: office areas (v1 held the old home rooms)
+  const STORE_KEY = 'unica.home.v3'; // v3: fixed on/off lighting with master power switches
   const DEFAULTS = () => ({
+    /* master "power feed" switches: cut / restore the electricity to every light / every A/C */
+    power: {
+      lights: { name: 'תאורה כללית', on: true },
+      climate: { name: 'מתג ראשי מזגנים', on: true }
+    },
+    /* light areas (6) and their on/off switches (2 each). All lighting is fixed: on/off only, no dimming. */
+    groups: {
+      lights: {
+        office1: { name: 'משרד 1' }, office2: { name: 'משרד 2' }, office3: { name: 'משרד 3' }, office4: { name: 'משרד 4' },
+        meeting: { name: 'חדר ישיבות' }, kitchenette: { name: 'מטבחון' }
+      }
+    },
     lights: {
-      general: { name: 'תאורה כללית', on: true, level: 80 },
-      spotsMain: { name: 'ספוטים ראשי', on: true, level: 70 },
-      spotsSmall: { name: 'ספוטים קטנים', on: false, level: 50 }
+      office1a: { name: 'תאורה 1', group: 'office1', on: false }, office1b: { name: 'תאורה 2', group: 'office1', on: false },
+      office2a: { name: 'תאורה 1', group: 'office2', on: false }, office2b: { name: 'תאורה 2', group: 'office2', on: false },
+      office3a: { name: 'תאורה 1', group: 'office3', on: false }, office3b: { name: 'תאורה 2', group: 'office3', on: false },
+      office4a: { name: 'תאורה 1', group: 'office4', on: false }, office4b: { name: 'תאורה 2', group: 'office4', on: false },
+      meetinga: { name: 'תאורה 1', group: 'meeting', on: false }, meetingb: { name: 'תאורה 2', group: 'meeting', on: false },
+      kitchenettea: { name: 'תאורה 1', group: 'kitchenette', on: false }, kitchenetteb: { name: 'תאורה 2', group: 'kitchenette', on: false }
     },
     climate: {
       main: { name: 'אזור ראשי / מטבח', on: true, temp: 23, mode: 'cool' },
@@ -84,6 +99,13 @@
     const persist = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage may be unavailable */ } };
     const parts = (p) => String(p).split('.');
     const api = {
+      /* master feed: off cuts power (individual flags are kept); on restores power and, by default, starts every item off */
+      power(kind, on) {
+        api.batch(() => {
+          api.set(`power.${kind}.on`, !!on);
+          if (on && Settings.get('restoreMode') !== 'last') api.keys(kind).forEach((k) => api.set(`${kind}.${k}.on`, false));
+        });
+      },
       get(path) { return parts(path).reduce((o, k) => (o == null ? undefined : o[k]), state); },
       /* the single write path – replace this body with a Home Assistant / MQTT call later */
       set(path, val, opts = {}) {
@@ -230,12 +252,12 @@
   })();
 
   /* a widget whose state lives under home.<id> re-renders when its path changes */
-  const STATEFUL = ['lights', 'climate', 'blinds', 'security', 'energy'];
+  const ROOT_WIDGETS = { lights: ['lights'], groups: ['lights'], climate: ['climate'], blinds: ['blinds'], security: ['security'], energy: ['energy'], power: ['lights', 'climate'] };
   const NO_RERENDER = ['radio']; // never torn down by scenes
   home.on((path) => {
     if (path === '*') return Widgets.refreshAll(NO_RERENDER);
     const root = path.split('.')[0];
-    if (STATEFUL.includes(root)) Widgets.refresh(root);
+    (ROOT_WIDGETS[root] || []).forEach((id) => Widgets.refresh(id));
   });
 
   /* ---------- shared widget pieces ---------- */
@@ -244,27 +266,27 @@
   const switchEl = (on, attrs = '') =>
     `<button class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" ${attrs}><span></span></button>`;
 
-  /* ---------- lights ---------- */
+  /* ---------- lights: fixed lighting, on/off only, behind a master power switch ---------- */
+  const masterRow = (name, on, attr) =>
+    `<div class="master-pill${on ? ' on' : ''}"><div><b>${esc(name)}</b><small>${on ? 'ההזנה מחוברת' : 'ההזנה מנותקת'}</small></div>${switchEl(on, `${attr} aria-label="${esc(name)}"`)}</div>`;
+
   Widgets.register({
     id: 'lights', page: 'lights', fill: true, size: 12, order: 1,
     render(el, h) {
-      const rooms = h.keys('lights');
-      const anyOn = rooms.some((r) => h.get(`lights.${r}.on`));
-      el.innerHTML = head('bulb', 'תאורה', `<button class="btn ghost" data-all>${anyOn ? 'כבה הכל' : 'הדלק הכל'}</button>`) +
-        `<div class="rows">${rooms.map((r) => {
-          const d = h.get(`lights.${r}`);
-          return `<div class="row${d.on ? ' active' : ''}" data-room="${r}">
-            <div class="row-main"><span class="row-name">${esc(d.name)}</span><span class="row-val">${d.on ? d.level + '%' : 'כבוי'}</span></div>
-            <input type="range" min="5" max="100" step="5" value="${d.level}" class="slider warm" aria-label="עוצמת תאורה ${esc(d.name)}" ${d.on ? '' : 'disabled'}>
-            ${switchEl(d.on, `aria-label="${esc(d.name)}"`)}
-          </div>`;
+      const pw = h.get('power.lights.on'), ids = h.keys('lights');
+      const anyOn = ids.some((k) => h.get(`lights.${k}.on`));
+      const groups = h.keys('groups.lights');
+      el.innerHTML = head('bulb', 'תאורה', `<div class="head-tools">${masterRow(h.get('power.lights.name'), pw, 'data-master')}<button class="btn ghost" data-all ${pw ? '' : 'disabled'}>${anyOn ? 'כבה את כולן' : 'הדלק את כולן'}</button></div>`) +
+        `<div class="lgroups${pw ? '' : ' unpowered'}">${groups.map((g) => {
+          const sw = ids.filter((k) => h.get(`lights.${k}.group`) === g);
+          return `<div class="lgroup"><div class="lg-name">${esc(h.get(`groups.lights.${g}.name`))}</div><div class="lg-sw">${sw.map((k) => {
+            const d = h.get(`lights.${k}`);
+            return `<button class="lbtn${d.on && pw ? ' on' : ''}" data-l="${k}" aria-pressed="${!!d.on}" ${pw ? '' : 'disabled'}>${icon('bulb')}<span>${esc(d.name)}</span><em>${pw ? (d.on ? 'דלוק' : 'כבוי') : 'אין הזנה'}</em></button>`;
+          }).join('')}</div></div>`;
         }).join('')}</div>`;
-      el.querySelector('[data-all]').onclick = () => h.batch(() => rooms.forEach((r) => h.set(`lights.${r}.on`, !anyOn)));
-      el.querySelectorAll('.row').forEach((row) => {
-        const r = row.dataset.room, rng = row.querySelector('input'), val = row.querySelector('.row-val');
-        row.querySelector('.switch').onclick = () => h.set(`lights.${r}.on`, !h.get(`lights.${r}.on`));
-        rng.oninput = () => { val.textContent = rng.value + '%'; h.set(`lights.${r}.level`, +rng.value, { silent: true }); };
-      });
+      el.querySelector('[data-master]').onclick = () => h.power('lights', !pw);
+      el.querySelector('[data-all]').onclick = () => h.batch(() => ids.forEach((k) => h.set(`lights.${k}.on`, !anyOn)));
+      el.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => h.set(`lights.${b.dataset.l}.on`, !h.get(`lights.${b.dataset.l}.on`)));
     }
   });
 
@@ -273,20 +295,22 @@
   Widgets.register({
     id: 'climate', page: 'climate', fill: true, size: 12, order: 1,
     render(el, h) {
-      const zones = h.keys('climate');
-      el.innerHTML = head('snow', 'מיזוג') + `<div class="zones${zones.length > 4 ? ' dense' : ''}">${zones.map((z) => {
-        const d = h.get(`climate.${z}`);
-        return `<div class="zone${d.on ? ' active' : ''}" data-zone="${z}">
-          <div class="zone-top"><span class="row-name">${esc(d.name)}</span>${switchEl(d.on, `aria-label="${esc(d.name)}"`)}</div>
+      const zones = h.keys('climate'), pw = h.get('power.climate.on');
+      el.innerHTML = head('snow', 'מיזוג', `<div class="head-tools">${masterRow(h.get('power.climate.name'), pw, 'data-master')}</div>`) +
+        `<div class="zones${zones.length > 4 ? ' dense' : ''}${pw ? '' : ' unpowered'}">${zones.map((z) => {
+        const d = h.get(`climate.${z}`), live = d.on && pw;
+        return `<div class="zone${live ? ' active' : ''}" data-zone="${z}">
+          <div class="zone-top"><span class="row-name">${esc(d.name)}</span>${switchEl(d.on && pw, `aria-label="${esc(d.name)}" ${pw ? '' : 'disabled'}`)}</div>
           <div class="temp">
-            <button class="round" data-d="-1" aria-label="הורד" ${d.on ? '' : 'disabled'}>${icon('minus')}</button>
+            <button class="round" data-d="-1" aria-label="הורד" ${live ? '' : 'disabled'}>${icon('minus')}</button>
             <div class="temp-val"><b>${d.temp}</b><small>°C</small></div>
-            <button class="round" data-d="1" aria-label="הגבר" ${d.on ? '' : 'disabled'}>${icon('plus')}</button>
+            <button class="round" data-d="1" aria-label="הגבר" ${live ? '' : 'disabled'}>${icon('plus')}</button>
           </div>
           <div class="modes">${Object.entries(MODES).map(([k, v]) =>
-            `<button class="chip${d.mode === k ? ' sel' : ''}" data-mode="${k}" ${d.on ? '' : 'disabled'}>${v}</button>`).join('')}</div>
+            `<button class="chip${d.mode === k ? ' sel' : ''}" data-mode="${k}" ${live ? '' : 'disabled'}>${v}</button>`).join('')}</div>
         </div>`;
       }).join('')}</div>`;
+      el.querySelector('[data-master]').onclick = () => h.power('climate', !pw);
       el.querySelectorAll('.zone').forEach((zn) => {
         const z = zn.dataset.zone;
         zn.querySelector('.switch').onclick = () => h.set(`climate.${z}.on`, !h.get(`climate.${z}.on`));
@@ -374,27 +398,29 @@
   const SCENES = {
     arrive: { label: 'הגעה', icon: 'arrive', apply(h) {
       h.set('security.armed', false); h.set('security.doorLocked', true);
-      h.set('lights.general.on', true); h.set('lights.general.level', 80);
-      h.set('lights.spotsMain.on', true); h.set('lights.spotsMain.level', 70);
+      h.power('lights', true); h.power('climate', true);              // restore the feeds first, then switch things on
+      h.set('lights.kitchenettea.on', true); h.set('lights.kitchenetteb.on', true);
       h.set('climate.main.on', true); h.set('climate.main.temp', 23);
       h.keys('blinds').forEach((r) => h.set(`blinds.${r}.pos`, 100));
     } },
     work: { label: 'עבודה', icon: 'work', apply(h) {
-      h.set('lights.general.on', true); h.set('lights.general.level', 90);
-      h.set('lights.spotsMain.on', true); h.set('lights.spotsSmall.on', false);
+      h.power('lights', true); h.power('climate', true);
+      ['office1', 'office2', 'office3', 'office4'].forEach((o) => { h.set(`lights.${o}a.on`, true); h.set(`lights.${o}b.on`, true); });
       ['dev1', 'dev2'].forEach((z) => { h.set(`climate.${z}.on`, true); h.set(`climate.${z}.temp`, 24); h.set(`climate.${z}.mode`, 'auto'); });
       h.set('blinds.dev.pos', 70); h.set('blinds.liron.pos', 70);
     } },
     night: { label: 'לילה', icon: 'moon', apply(h) {
-      h.keys('lights').forEach((r) => h.set(`lights.${r}.on`, false));
+      h.keys('lights').forEach((k) => h.set(`lights.${k}.on`, false));
       h.keys('climate').forEach((z) => h.set(`climate.${z}.on`, false));
+      h.power('lights', false); h.power('climate', false);            // cut the feed to all lighting and all A/C
       h.keys('blinds').forEach((r) => h.set(`blinds.${r}.pos`, 0));
       h.set('security.armed', true); h.set('security.doorLocked', true);
       if (window.unica && window.unica.radio) window.unica.radio.stop();
     } },
     away: { label: 'יציאה', icon: 'away', apply(h) {
-      h.keys('lights').forEach((r) => h.set(`lights.${r}.on`, false));
+      h.keys('lights').forEach((k) => h.set(`lights.${k}.on`, false));
       h.keys('climate').forEach((z) => h.set(`climate.${z}.on`, false));
+      h.power('lights', false); h.power('climate', false);
       h.keys('blinds').forEach((r) => h.set(`blinds.${r}.pos`, 0));
       h.set('security.armed', true); h.set('security.doorLocked', true);
       if (window.unica && window.unica.radio) window.unica.radio.stop();
@@ -412,7 +438,7 @@
 
   /* ---------- system settings (persisted) ---------- */
   const SETTINGS_KEY = 'unica.settings.v1';
-  const SETTING_DEFAULTS = { officeName: 'Smart Office', themeFrom: 7, themeTo: 17 };
+  const SETTING_DEFAULTS = { officeName: 'Smart Office', themeFrom: 7, themeTo: 17, restoreMode: 'off', lockMinutes: 3 };
   const Settings = {
     _s: null,
     all() {
@@ -492,8 +518,9 @@
     scene: applyScene,
     lights: {
       all(on) { home.batch(() => home.keys('lights').forEach((r) => home.set(`lights.${r}.on`, !!on))); },
-      set(room, on, level) { home.set(`lights.${room}.on`, !!on); if (level != null) home.set(`lights.${room}.level`, level); }
+      set(id, on) { home.set(`lights.${id}.on`, !!on); }
     },
+    power: { set(kind, on) { home.power(kind, on); } },                 // unica.power.set('lights' | 'climate', true|false)
     climate: { set(zone, temp) { home.set(`climate.${zone}.temp`, clamp(temp, 16, 30)); } },
     blinds: { set(room, pos) { home.set(`blinds.${room}.pos`, clamp(pos, 0, 100)); } },
     security: { arm(on) { home.set('security.armed', !!on); } }

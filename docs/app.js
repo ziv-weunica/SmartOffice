@@ -59,7 +59,7 @@
     groups: {
       lights: {
         office1: { name: 'משרד 1' }, office2: { name: 'משרד 2' }, office3: { name: 'משרד 3' }, office4: { name: 'משרד 4' },
-        meeting: { name: 'חדר ישיבות' }, kitchenette: { name: 'מטבחון' }
+        meeting: { name: 'חדר ישיבות' }, kitchenette: { name: 'מטבחון' }, common: { name: 'חלל משותף' }
       }
     },
     lights: {
@@ -68,7 +68,8 @@
       office3a: { name: 'תאורה 1', group: 'office3', on: false }, office3b: { name: 'תאורה 2', group: 'office3', on: false },
       office4a: { name: 'תאורה 1', group: 'office4', on: false }, office4b: { name: 'תאורה 2', group: 'office4', on: false },
       meetinga: { name: 'תאורה 1', group: 'meeting', on: false }, meetingb: { name: 'תאורה 2', group: 'meeting', on: false },
-      kitchenettea: { name: 'תאורה 1', group: 'kitchenette', on: false }, kitchenetteb: { name: 'תאורה 2', group: 'kitchenette', on: false }
+      kitchenettea: { name: 'תאורה 1', group: 'kitchenette', on: false }, kitchenetteb: { name: 'תאורה 2', group: 'kitchenette', on: false },
+      commonbig: { name: 'ספוטים גדולים', group: 'common', on: false }, commonsmall: { name: 'ספוטים קטנים', group: 'common', on: false }
     },
     climate: {
       main: { name: 'אזור ראשי / מטבח', on: true, temp: 23, mode: 'cool' },
@@ -95,6 +96,11 @@
     // merge so new devices added in code appear for existing users
     state = Object.assign(def, state && typeof state === 'object' ? state : {});
     for (const k of Object.keys(DEFAULTS())) if (!state[k]) state[k] = DEFAULTS()[k];
+    { // add devices introduced after a state was saved (keeps everything the user already has)
+      const d = DEFAULTS();
+      Object.keys(d.lights).forEach((k) => { if (!state.lights[k]) state.lights[k] = d.lights[k]; });
+      Object.keys(d.groups.lights).forEach((k) => { if (!state.groups.lights[k]) state.groups.lights[k] = d.groups.lights[k]; });
+    }
 
     const listeners = [];
     let batching = 0, pending = false;
@@ -418,7 +424,7 @@
     arrive: { label: 'הגעה', icon: 'arrive', apply(h) {
       h.set('security.armed', false); h.set('security.doorLocked', true);
       h.power('lights', true); h.power('climate', true);              // restore the feeds first, then switch things on
-      h.set('lights.kitchenettea.on', true); h.set('lights.kitchenetteb.on', true);
+      h.set('lights.kitchenettea.on', true); h.set('lights.kitchenetteb.on', true); h.set('lights.commonbig.on', true);
       h.set('climate.main.on', true); h.set('climate.main.temp', 23);
       h.keys('blinds').forEach((r) => h.set(`blinds.${r}.pos`, 100));
     } },

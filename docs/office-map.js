@@ -82,42 +82,23 @@
 
   function sidePanel() {
     const r = ROOMS.find((x) => x.id === selected) || ROOMS[0];
-    const lp = home.get('power.lights.on'), cp = home.get('power.climate.on');
-    const ids = lightIds(r);
-    const lights = r.group ? `<div class="mp-sec"><div class="mp-h">תאורה</div><div class="lg-sw">${ids.map((k) => {
-      const d = home.get(`lights.${k}`);
-      return `<button class="lbtn${d.on && lp ? ' on' : ''}" data-l="${k}" ${lp ? '' : 'disabled'}>${icon('bulb')}<span>${esc(d.name)}</span><em>${lp ? (d.on ? 'דלוק' : 'כבוי') : 'אין הזנה'}</em></button>`;
-    }).join('')}</div></div>` : '<div class="mp-note">לחלל הזה אין מתגי תאורה מוגדרים.</div>';
-    const ac = r.ac.map((z) => {
-      const d = home.get(`climate.${z}`), live = d.on && cp;
-      return `<div class="zone${live ? ' active' : ''}" data-zone="${z}">
-        <div class="zone-top"><span class="row-name">${esc(d.name)}</span>${switchEl(live, `aria-label="${esc(d.name)}" ${cp ? '' : 'disabled'}`)}</div>
-        <div class="temp"><button class="round" data-d="-1" ${live ? '' : 'disabled'}>${icon('minus')}</button>
-          <div class="temp-val"><b>${d.temp}</b><small>°C</small></div>
-          <button class="round" data-d="1" ${live ? '' : 'disabled'}>${icon('plus')}</button></div></div>`;
-    }).join('');
-    const count = ids.filter((k) => home.get(`lights.${k}.on`)).length;
-    return `<div class="mp-room-head"><h3>${esc(roomName(r))}</h3><span>${r.group ? (lp ? `${count} מתוך ${ids.length} דולקים` : 'ההזנה לתאורה מנותקת') : ''}</span></div>
-      ${lights}<div class="mp-sec"><div class="mp-h">מיזוג</div><div class="mp-ac-list">${ac}</div></div>`;
+    const lp = home.get('power.lights.on');
+    const ids = lightIds(r), count = ids.filter((k) => home.get(`lights.${k}.on`)).length;
+    const body = r.group
+      ? `<div class="lg-sw mp-lights">${ids.map((k) => {
+          const d = home.get(`lights.${k}`);
+          return `<button class="lbtn${d.on && lp ? ' on' : ''}" data-l="${k}" ${lp ? '' : 'disabled'}>${icon('bulb')}<span>${esc(d.name)}</span><em>${lp ? (d.on ? 'דלוק' : 'כבוי') : 'אין הזנה'}</em></button>`;
+        }).join('')}</div>`
+      : '<div class="mp-note">לחלל הזה אין מתגי תאורה מוגדרים.</div>';
+    return `<div class="mp-sec"><div class="mp-room-head"><h3>${esc(roomName(r))}</h3><span>${r.group ? (lp ? `${count} מתוך ${ids.length} דולקים` : 'ההזנה מנותקת') : ''}</span></div>${body}</div>`;
   }
 
-  Widgets.register({
-    id: 'map', page: 'map', pageLabel: 'מפה', pageIcon: 'map', fill: true, size: 12, order: 1,
-    render(el, h) {
-      const lp = h.get('power.lights.on'), cp = h.get('power.climate.on');
-      el.innerHTML = `<div class="card-head"><div class="card-title">${icon('map')}<h2>מפת המשרד</h2></div>
-          <div class="head-tools">${pill(h.get('power.lights.name'), lp, 'data-pl')}${pill(h.get('power.climate.name'), cp, 'data-pc')}</div></div>
-        <div class="map-body"><div class="map-plan">${planSvg()}</div><div class="map-side">${sidePanel()}</div></div>`;
-      el.querySelector('[data-pl]').onclick = () => h.power('lights', !lp);
-      el.querySelector('[data-pc]').onclick = () => h.power('climate', !cp);
-      el.querySelectorAll('.mp-room').forEach((g) => g.onclick = () => { selected = g.dataset.room; Widgets.refresh('map'); });
-      el.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => h.set(`lights.${b.dataset.l}.on`, !h.get(`lights.${b.dataset.l}.on`)));
-      el.querySelectorAll('.zone').forEach((zn) => {
-        const z = zn.dataset.zone;
-        zn.querySelector('.switch').onclick = () => h.set(`climate.${z}.on`, !h.get(`climate.${z}.on`));
-        zn.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => h.set(`climate.${z}.temp`, Math.min(30, Math.max(16, h.get(`climate.${z}.temp`) + +b.dataset.d))));
-      });
-    }
-  });
-  window.unica.officeMap = { select(id) { if (ROOMS.some((r) => r.id === id)) { selected = id; Widgets.refresh('map'); } }, rooms: ROOMS.map((r) => r.id) };
+  /* renders the whole lighting card in map mode: big plan on one side, title / view switch / master / room switches on the other */
+  function render(el, h, ui) {
+    el.innerHTML = `<div class="map-body"><div class="map-plan">${planSvg()}</div>
+      <div class="map-side"><div class="map-top"><div class="card-title">${icon('bulb')}<h2>תאורה</h2></div>${ui.seg}</div>${ui.master}${sidePanel()}</div></div>`;
+    el.querySelectorAll('.mp-room').forEach((g) => g.onclick = () => { selected = g.dataset.room; Widgets.refresh('lights'); });
+    el.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => h.set(`lights.${b.dataset.l}.on`, !h.get(`lights.${b.dataset.l}.on`)));
+  }
+  window.unica.officeMap = { render, select(id) { if (ROOMS.some((r) => r.id === id)) { selected = id; Widgets.refresh('lights'); } }, rooms: ROOMS.map((r) => r.id) };
 })();

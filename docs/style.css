@@ -412,3 +412,15 @@ html[data-set-locked] .page[data-page="settings"]{overflow:hidden}
 .stage{font-size:.7rem;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-inline-end:8px}
 .stage.s1{color:var(--accent);border-color:var(--accent-dim)}
 @media (max-width:760px){.tabbar{gap:3px}.map-body{flex-direction:column;align-items:center}.map-plan{height:46%}.map-side{width:100%}.tabbtn{min-width:44px}.tabbtn span{font-size:.7rem}}
+
+/* lighting page: map / list switch, bigger map */
+.vseg{display:flex;gap:6px}
+.vseg .chip{min-height:38px;padding:0 12px;display:inline-flex;align-items:center;gap:6px}
+.vseg .ico{width:18px;height:18px}
+.card.mapview{padding:10px 12px}
+.card.mapview .map-body{gap:12px}
+.map-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.map-side .master-pill{align-self:flex-start}
+.mp-lights{margin-top:6px}
+.mp-lights .lbtn{min-height:64px}
+@media (max-width:760px){.card-head{flex-wrap:wrap}.head-tools{flex-wrap:wrap}}

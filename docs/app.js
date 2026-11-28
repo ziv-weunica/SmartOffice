@@ -31,6 +31,7 @@
     radio: '<rect x="3" y="8" width="18" height="12" rx="2"/><circle cx="16" cy="14" r="2.5"/><path d="M7 12h4M7 15h4M5 8l13-5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
     map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>'
   };
@@ -137,7 +138,6 @@
   /* ---------- pages (swipe pager) + widget registry ---------- */
   const PAGES = [
     { id: 'media', label: 'מדיה', icon: 'radio' },
-    { id: 'map', label: 'מפה', icon: 'map' },
     { id: 'lights', label: 'תאורה', icon: 'bulb' },
     { id: 'climate', label: 'מיזוג', icon: 'snow' },
     { id: 'blinds', label: 'תריסים', icon: 'blinds' },
@@ -254,7 +254,7 @@
   })();
 
   /* a widget whose state lives under home.<id> re-renders when its path changes */
-  const ROOT_WIDGETS = { lights: ['lights', 'map'], groups: ['lights', 'map'], climate: ['climate', 'map'], blinds: ['blinds'], security: ['security'], energy: ['energy'], power: ['lights', 'climate', 'map'] };
+  const ROOT_WIDGETS = { lights: ['lights'], groups: ['lights'], climate: ['climate'], blinds: ['blinds'], security: ['security'], energy: ['energy'], power: ['lights', 'climate'] };
   const NO_RERENDER = ['radio']; // never torn down by scenes
   home.on((path) => {
     if (path === '*') return Widgets.refreshAll(NO_RERENDER);
@@ -272,13 +272,29 @@
   const masterRow = (name, on, attr) =>
     `<div class="master-pill${on ? ' on' : ''}"><div><b>${esc(name)}</b><small>${on ? 'ההזנה מחוברת' : 'ההזנה מנותקת'}</small></div>${switchEl(on, `${attr} aria-label="${esc(name)}"`)}</div>`;
 
+  /* The lighting page has two views: "map" (default) and "list". The choice lives in memory only, so it survives
+     page changes but resets to the map when the app restarts. */
+  let lightsView = 'map';
+  const viewSeg = (v) => `<div class="vseg" role="radiogroup" aria-label="תצוגה">
+    <button class="chip${v === 'map' ? ' sel' : ''}" role="radio" aria-checked="${v === 'map'}" data-view="map">${icon('map')}<span>מפה</span></button>
+    <button class="chip${v === 'list' ? ' sel' : ''}" role="radio" aria-checked="${v === 'list'}" data-view="list">${icon('list')}<span>רשימה</span></button></div>`;
+  const bindView = (el) => el.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => { lightsView = b.dataset.view; Widgets.refresh('lights'); });
+
   Widgets.register({
     id: 'lights', page: 'lights', fill: true, size: 12, order: 1,
     render(el, h) {
       const pw = h.get('power.lights.on'), ids = h.keys('lights');
+      const master = masterRow(h.get('power.lights.name'), pw, 'data-master');
+      const useMap = lightsView === 'map' && !!(window.unica && window.unica.officeMap);
+      el.classList.toggle('mapview', useMap);
+      if (useMap) {
+        window.unica.officeMap.render(el, h, { seg: viewSeg('map'), master });
+        el.querySelector('[data-master]').onclick = () => h.power('lights', !pw);
+        return bindView(el);
+      }
       const anyOn = ids.some((k) => h.get(`lights.${k}.on`));
       const groups = h.keys('groups.lights');
-      el.innerHTML = head('bulb', 'תאורה', `<div class="head-tools">${masterRow(h.get('power.lights.name'), pw, 'data-master')}<button class="btn ghost" data-all ${pw ? '' : 'disabled'}>${anyOn ? 'כבה את כולן' : 'הדלק את כולן'}</button></div>`) +
+      el.innerHTML = head('bulb', 'תאורה', `<div class="head-tools">${viewSeg('list')}${master}<button class="btn ghost" data-all ${pw ? '' : 'disabled'}>${anyOn ? 'כבה את כולן' : 'הדלק את כולן'}</button></div>`) +
         `<div class="lgroups${pw ? '' : ' unpowered'}">${groups.map((g) => {
           const sw = ids.filter((k) => h.get(`lights.${k}.group`) === g);
           return `<div class="lgroup"><div class="lg-name">${esc(h.get(`groups.lights.${g}.name`))}</div><div class="lg-sw">${sw.map((k) => {
@@ -289,6 +305,7 @@
       el.querySelector('[data-master]').onclick = () => h.power('lights', !pw);
       el.querySelector('[data-all]').onclick = () => h.batch(() => ids.forEach((k) => h.set(`lights.${k}.on`, !anyOn)));
       el.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => h.set(`lights.${b.dataset.l}.on`, !h.get(`lights.${b.dataset.l}.on`)));
+      bindView(el);
     }
   });
 
@@ -517,6 +534,7 @@
   window.Widgets = Widgets;
   window.unica = Object.assign(window.unica || {}, {
     home, Widgets, Pager, Theme, Settings, icon, esc, toast,
+    lightsView: { get: () => lightsView, set: (v) => { lightsView = v === 'list' ? 'list' : 'map'; Widgets.refresh('lights'); } },
     scene: applyScene,
     lights: {
       all(on) { home.batch(() => home.keys('lights').forEach((r) => home.set(`lights.${r}.on`, !!on))); },

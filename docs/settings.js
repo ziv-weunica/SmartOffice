@@ -116,8 +116,9 @@
     function submit(final) {
       const w = waitSec(); if (w > 0) return paint();
       const msg = panel.querySelector('.lock-msg');
-      if (buf && checkPin(buf)) { saveSt({}); return setLocked(false); }
-      if (!final) return;                              // typing: only a deliberate ✓ (or max length) counts as an attempt
+      if (!buf) return;                                // ✓ with nothing typed: ignore, not an attempt
+      if (checkPin(buf)) { saveSt({}); return setLocked(false); }
+      if (!final) return;
       const s = st(), fails = (s.fails || 0) + 1;
       if (fails % 5 === 0) saveSt({ fails, until: Date.now() + Math.min(300, 30 * 2 ** (fails / 5 - 1)) * 1000 }); else saveSt({ fails });
       buf = ''; msg.dataset.keep = '1'; msg.textContent = 'קוד שגוי';
@@ -130,8 +131,7 @@
       if (k === 'back') buf = buf.slice(0, -1);
       else if (k === 'ok') return submit(true);
       else if (buf.length < 8) buf += k;
-      paint();
-      if (k !== 'back') { if (buf && checkPin(buf)) submit(false); else if (buf.length >= 8) submit(true); }
+      paint();                                        // the code is checked only when ✓ is pressed (or Enter on a keyboard)
     }
     function init() {
       const page = document.querySelector('.page[data-page="settings"]');

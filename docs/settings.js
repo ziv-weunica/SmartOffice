@@ -9,6 +9,7 @@
 
   /* ---------- device connections store (Shelly etc.) ---------- */
   const DKEY = 'unica.devices.v1';
+  const DEFAULT_DEVICES = { 'power.lights': { driver: 'shelly', gen: 'auto', host: '192.168.1.35', channel: 0, user: '', pass: '' } };
   const Devices = (() => {
     let d = null;
     const load = () => { if (!d) { try { d = JSON.parse(localStorage.getItem(DKEY) || '{}') || {}; } catch (e) { d = {}; } } return d; };
@@ -19,10 +20,11 @@
       try { return await fetch(url, { signal: ctrl.signal }); } finally { clearTimeout(t); }
     }
     return {
-      all() { return Object.assign({}, load()); },
-      get(id) { return load()[id] || null; },
+      all() { return Object.assign({}, DEFAULT_DEVICES, load()); },
+      /* the lighting feed relay is pre-configured (stage 1); other entities start unconfigured. A cleared entity stays cleared. */
+      get(id) { const d0 = load(); return id in d0 ? d0[id] : (DEFAULT_DEVICES[id] || null); },
       set(id, cfg) { load()[id] = cfg; save(); },
-      clear(id) { delete load()[id]; save(); },
+      clear(id) { load()[id] = null; save(); },
       replaceAll(obj) { d = obj && typeof obj === 'object' ? obj : {}; save(); },
       /* connection test: reads the device identity from the local Shelly API (gen: 'auto' | 2 | 1) */
       async test(cfg) {

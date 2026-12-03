@@ -120,8 +120,11 @@
         const ks = parts(path), last = ks.pop();
         const obj = ks.reduce((o, k) => o[k], state);
         if (obj[last] === val) return;
+        const prev = obj[last];
         obj[last] = val;
         persist();
+        // device drivers (Shelly...) hook in here; changes that came FROM a device are not sent back to it
+        if (!opts.fromDevice && api.onCommand) { try { api.onCommand(path, val, prev); } catch (e) { /* a driver must never break the UI */ } }
         if (opts.silent) return;
         if (batching) { pending = true; return; }
         listeners.forEach((fn) => fn(path, val));
@@ -275,8 +278,11 @@
     `<button class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" ${attrs}><span></span></button>`;
 
   /* ---------- lights: fixed lighting, on/off only, behind a master power switch ---------- */
-  const masterRow = (name, on, attr) =>
-    `<div class="master-pill${on ? ' on' : ''}"><div><b>${esc(name)}</b><small>${on ? 'ההזנה מחוברת' : 'ההזנה מנותקת'}</small></div>${switchEl(on, `${attr} aria-label="${esc(name)}"`)}</div>`;
+  const masterRow = (name, on, attr, entity) => {
+    const link = entity && window.unica.Shelly ? window.unica.Shelly.status(entity) : null;
+    const offline = !!(link && link.online === false);
+    return `<div class="master-pill${on ? ' on' : ''}${offline ? ' offline' : ''}"><div><b>${esc(name)}</b><small>${offline ? 'אין תקשורת עם הרכיב' : on ? 'ההזנה מחוברת' : 'ההזנה מנותקת'}</small></div>${switchEl(on, `${attr} aria-label="${esc(name)}"`)}</div>`;
+  };
 
   /* The lighting page has two views: "map" (default) and "list". The choice lives in memory only, so it survives
      page changes but resets to the map when the app restarts. */
@@ -290,7 +296,7 @@
     id: 'lights', page: 'lights', fill: true, size: 12, order: 1,
     render(el, h) {
       const pw = h.get('power.lights.on'), ids = h.keys('lights');
-      const master = masterRow(h.get('power.lights.name'), pw, 'data-master');
+      const master = masterRow(h.get('power.lights.name'), pw, 'data-master', 'power.lights');
       const useMap = lightsView === 'map' && !!(window.unica && window.unica.officeMap);
       el.classList.toggle('mapview', useMap);
       if (useMap) {
@@ -321,7 +327,7 @@
     id: 'climate', page: 'climate', fill: true, size: 12, order: 1,
     render(el, h) {
       const zones = h.keys('climate'), pw = h.get('power.climate.on');
-      el.innerHTML = head('snow', 'מיזוג', `<div class="head-tools">${masterRow(h.get('power.climate.name'), pw, 'data-master')}</div>`) +
+      el.innerHTML = head('snow', 'מיזוג', `<div class="head-tools">${masterRow(h.get('power.climate.name'), pw, 'data-master', 'power.climate')}</div>`) +
         `<div class="zones${zones.length > 4 ? ' dense' : ''}${pw ? '' : ' unpowered'}">${zones.map((z) => {
         const d = h.get(`climate.${z}`), live = d.on && pw;
         return `<div class="zone${live ? ' active' : ''}" data-zone="${z}">

@@ -437,3 +437,6 @@ html[data-set-locked] .page[data-page="settings"]{overflow:hidden}
 .mp-lights{grid-template-columns:1fr 1fr}
 .mp-lights .lbtn{min-height:60px;font-size:.82rem}
 @media (max-width:760px){.map-plan{height:auto;width:100%;max-width:100%}.map-body{align-items:stretch}}
+
+.master-pill.offline{border-color:#d9534f}
+.master-pill.offline small{color:#d9534f}

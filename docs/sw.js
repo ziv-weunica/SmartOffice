@@ -1,7 +1,7 @@
 /* Unica Smart Office service worker: app shell works offline; updates are picked up when online.
    Radio API / streams / station logos are never cached (cross-origin passes straight through). */
-const CACHE = 'unica-home-v35';
-const SHELL = ['./', 'index.html', 'style.css?v=35', 'app.js?v=35', 'clock.js?v=35', 'screensaver.js?v=35', 'settings.js?v=35', 'office-map.js?v=35', 'shelly.js?v=35', 'radio.js?v=35', 'manifest.webmanifest',
+const CACHE = 'unica-home-v36';
+const SHELL = ['./', 'index.html', 'style.css?v=36', 'app.js?v=36', 'clock.js?v=36', 'screensaver.js?v=36', 'settings.js?v=36', 'office-map.js?v=36', 'shelly.js?v=36', 'radio.js?v=36', 'manifest.webmanifest',
   'assets/logo.svg', 'assets/logo-light.svg', 'assets/fonts/heebo-hebrew-wght-normal.woff2', 'assets/fonts/heebo-latin-wght-normal.woff2',
   'assets/icon-192.png', 'assets/icon-512.png'];
 

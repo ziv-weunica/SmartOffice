@@ -440,3 +440,8 @@ html[data-set-locked] .page[data-page="settings"]{overflow:hidden}
 
 .master-pill.offline{border-color:#d9534f}
 .master-pill.offline small{color:#d9534f}
+
+.chk-row{display:flex;align-items:center;gap:10px;margin:2px 0 10px;font-size:.88rem;color:var(--muted)}
+.chk{width:24px;height:24px;flex:none;accent-color:var(--accent)}
+.shd{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:.92rem}
+.shlog{margin:8px 0 0;font:.76rem ui-monospace,Menlo,Consolas,monospace;direction:rtl;text-align:right;white-space:pre-wrap;background:var(--card-2);border-radius:12px;padding:8px 10px;max-height:150px;overflow:auto;-webkit-user-select:text;user-select:text}

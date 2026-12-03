@@ -115,7 +115,7 @@
       if (panel) { panel.hidden = !v; const m = panel.querySelector('.lock-msg'); m.textContent = ''; delete m.dataset.keep; }
       if (!v && autoLock()) { idleT = setTimeout(() => setLocked(true), lockMs()); }
       paint();
-      if (!v) ['set-general', 'set-display', 'set-saver', 'set-power', 'set-names', 'set-devices', 'set-security', 'set-data', 'set-about'].forEach((id) => Widgets.refresh(id));
+      if (!v) ['set-general', 'set-display', 'set-saver', 'set-power', 'set-names', 'set-devices', 'set-shelly', 'set-security', 'set-data', 'set-about'].forEach((id) => Widgets.refresh(id));
     }
     function submit(final) {
       const w = waitSec(); if (w > 0) return paint();
@@ -300,6 +300,7 @@
             <div><label class="set-label">שם משתמש (אם יש סיסמה)</label><input class="in ltr" data-f="user" value="${esc((c && c.user) || '')}" autocomplete="off"></div>
             <div><label class="set-label">סיסמה</label><input class="in ltr" data-f="pass" type="password" value="${esc((c && c.pass) || '')}" autocomplete="new-password"></div>
           </div>
+          <label class="chk-row"><input type="checkbox" class="chk" data-f="invert" ${c && c.invert ? 'checked' : ''}><span>הממסר הפוך (ההזנה מנותקת כשהרכיב דלוק, למשל חיווט NC)</span></label>
           <div class="dev-actions">
             <button class="btn ghost" data-save>שמור</button>
             <button class="btn ghost" data-test>בדיקת חיבור</button>
@@ -316,7 +317,7 @@
     const form = () => {
       const box = $('.dev.open', el); if (!box) return null;
       const v = (f) => box.querySelector(`[data-f="${f}"]`).value;
-      return { id: box.dataset.id, box, cfg: { driver: v('driver'), gen: v('gen'), host: v('host').trim(), channel: +v('channel') || 0, user: v('user').trim(), pass: v('pass') } };
+      return { id: box.dataset.id, box, cfg: { driver: v('driver'), gen: v('gen'), host: v('host').trim(), channel: +v('channel') || 0, user: v('user').trim(), pass: v('pass'), invert: box.querySelector('[data-f="invert"]').checked } };
     };
     const saveBtn = $('[data-save]', el);
     if (saveBtn) {
@@ -365,6 +366,35 @@
     const clr = $('[data-pin-clear]', el);
     if (clr) clr.onclick = () => { try { localStorage.removeItem(PIN_KEY); } catch (e) { /* ignore */ } toast('קוד המשתמש הוסר'); Widgets.refresh('set-security'); };
     $('[data-lock-now]', el).onclick = () => Lock.lock();
+  });
+
+
+  /* ---------- Shelly diagnostics: live relay state, manual commands, event log ---------- */
+  reg('set-shelly', 4.6, (el) => {
+    const SH = window.unica.Shelly, ID = 'power.lights';
+    el.innerHTML = head('plug', 'אבחון Shelly (מתג ראשי תאורה)') + `
+      <div class="shd" data-box></div>
+      <div class="dev-actions"><button class="btn ghost" data-read>קרא מצב עכשיו</button><button class="btn ghost" data-t-on>שלח: חיבור</button><button class="btn ghost" data-t-off>שלח: ניתוק</button></div>
+      <div class="set-note">"שלח" מפעיל את הרכיב ישירות ובודק מה הוא דיווח. היומן מראה כל פקודה, שגיאה ושינוי מצב (גם מלחצן קיר או מאפליקציית Shelly).</div>
+      <pre class="shlog" data-log></pre>`;
+    const ago = (t) => (t ? Math.max(0, Math.round((Date.now() - t) / 1000)) + ' שניות' : '—');
+    const paint = () => {
+      if (!el.isConnected || !SH) return;
+      const s = SH.status(ID);
+      $('[data-box]', el).innerHTML = !s ? '<span class="res bad">לא מוגדר חיבור לרכיב</span>' : `
+        <div>מצב ברכיב: <b>${s.lastState === null ? 'עוד לא נקרא' : s.lastState ? 'מחובר (דלוק)' : 'מנותק (כבוי)'}</b></div>
+        <div>תקשורת: <b class="${s.online ? 'res ok' : s.online === false ? 'res bad' : ''}">${s.online ? 'תקינה' : s.online === false ? 'אין' : 'עוד לא נבדקה'}</b> · בדיקה אחרונה לפני ${ago(s.lastPoll)}</div>
+        ${s.lastError ? `<div class="res bad">שגיאה אחרונה: ${esc(s.lastError)}</div>` : ''}`;
+      $('[data-log]', el).textContent = SH.log().map((e) => `${new Date(e.t).toLocaleTimeString('he-IL', { hour12: false })}  ${e.msg}${e.n > 1 ? '  ×' + e.n : ''}`).join('\n') || 'אין אירועים עדיין';
+    };
+    if (el.__h) document.removeEventListener('unica:shelly', el.__h);
+    el.__h = paint; document.addEventListener('unica:shelly', paint);
+    clearInterval(el.__t); el.__t = setInterval(paint, 1000);
+    const run = (fn) => async () => { try { await fn(); } catch (e) { toast('הפעולה נכשלה: ' + ((e && (e.message || e.name)) || 'שגיאה')); } paint(); };
+    $('[data-read]', el).onclick = run(() => SH.read(ID));
+    $('[data-t-on]', el).onclick = run(() => SH.test(ID, true));
+    $('[data-t-off]', el).onclick = run(() => SH.test(ID, false));
+    paint();
   });
 
   /* ---------- 5. data: backup / restore / reset ---------- */

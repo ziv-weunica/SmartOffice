@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   const { home, Widgets, toast, Devices } = window.unica;
-  const TIMEOUT = 4500, SEND_TRIES = 3, VERIFY_MS = 1000, LOCK_MS = 1500;
+  const TIMEOUT = 4500, SEND_TRIES = 3, VERIFY_MAX = 4000, LOCK_MS = 1500;
   const POLL_FAST = 2000, POLL_SLOW = 4000;
   let pollMs = POLL_FAST, timer = 0;
   const st = {};                                       // entity id -> runtime status
@@ -119,25 +119,40 @@
   }
 
   /* ---------- impulse relay: logical commands ---------- */
-  class NoResponse extends Error { constructor() { super('הממסר לא הגיב'); this.noResponse = true; } }
+  class NoResponse extends Error { constructor() { super('הממסר לא הגיב – המשוב לא השתנה'); this.noResponse = true; } }
 
-  /* want: true / false = turnOn / turnOff (pulse only when the state differs); 'toggle' = always pulse */
+  /* poll the feedback input after a pulse for up to `maxMs` (the relay and the input need a moment); returns the timeline */
+  async function waitForState(c, target, maxMs) {
+    const t0 = Date.now(), line = [];
+    let last = null;
+    await sleep(300);
+    while (Date.now() - t0 < maxMs) {
+      last = await readState(c);
+      line.push(`${Date.now() - t0}ms:${last ? 1 : 0}`);
+      if (last === target) return { ok: true, state: last, line };
+      await sleep(300);
+    }
+    return { ok: false, state: last, line };
+  }
+
+  /* want: true / false = turnOn / turnOff (pulse only when the state differs); 'toggle' = always pulse.
+     A second pulse after "no change" is OFF by default (cfg.retry): if the feedback is merely slow, a second pulse would toggle the light back. */
   async function impulseCommand(id, c, want) {
     const s = ensure(id);
     if (s.busy || Date.now() < s.lock) return { skipped: true };       // a pulse is already in progress
-    s.busy = true; s.lock = Date.now() + LOCK_MS + 20000; refreshUi();
+    s.busy = true; s.lock = Date.now() + LOCK_MS + 30000; refreshUi();
     try {
       const before = await withRetry(() => readState(c), 2);
       mark(id, true);
       if (want !== 'toggle' && before === want) { log(`${nameOf(id)}: כבר ${want ? 'דולק' : 'כבוי'}, לא נשלח פולס`); applyTruth(id, before); return { changed: false }; }
       const target = want === 'toggle' ? !before : want;
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        log(`${nameOf(id)}: פולס ${pulseSec(c)} שנ׳ (${target ? 'הדלקה' : 'כיבוי'}${attempt > 1 ? ', ניסיון נוסף' : ''})`);
+      const attempts = c.retry ? 2 : 1;
+      for (let attempt = 1; attempt <= attempts; attempt++) {
+        log(`${nameOf(id)}: פולס ${pulseSec(c)} שנ׳ (${target ? 'הדלקה' : 'כיבוי'}${attempt > 1 ? ', ניסיון נוסף' : ''}), משוב לפני: ${before ? 1 : 0}`);
         await withRetry(() => sendPulse(c), SEND_TRIES);
-        await sleep(VERIFY_MS);
-        const now = await readState(c);
-        if (now === target) { applyTruth(id, now, 'אומת'); return { changed: true }; }
-        log(`${nameOf(id)}: המצב לא השתנה אחרי הפולס`);
+        const res = await waitForState(c, target, VERIFY_MAX);
+        if (res.ok) { log(`${nameOf(id)}: אומת (${res.line.join(' ')})`); applyTruth(id, res.state, 'אומת'); return { changed: true }; }
+        log(`${nameOf(id)}: המשוב לא השתנה אחרי הפולס (${res.line.join(' ')})`);
       }
       throw new NoResponse();
     } finally {
@@ -153,7 +168,7 @@
     s.mode = isImpulse(c) ? 'impulse' : 'relay';
     const fail = (e) => {
       home.set(path, prev, { fromDevice: true });                      // the device did not change: roll back
-      if (e && e.noResponse) { log(`${nameOf(id)}: הממסר לא הגיב`); toast(`${nameOf(id)}: הממסר לא הגיב`); }
+      if (e && e.noResponse) { log(`${nameOf(id)}: הממסר לא הגיב – המשוב לא השתנה`); toast(`${nameOf(id)}: הממסר לא הגיב, המשוב מכניסת S${fbInput(c) + 1} לא השתנה. בדוק חיווט והגדרת כניסה.`); }
       else { mark(id, false, e); log(`${nameOf(id)}: הפקודה נכשלה (${errText(e)})`); toast(`לא מחובר: "${nameOf(id)}" – הפעולה בוטלה${e && e.message === 'auth' ? ' (נדרשת סיסמה)' : ''}`); }
     };
     if (isImpulse(c)) {
@@ -247,6 +262,23 @@
     toggle: (id) => withCfg(id, (c) => (isImpulse(c) ? impulseCommand(id, c, 'toggle') : readState(c).then((v) => sendRelay(c, toDev(c, !v))))),
     /* settings page buttons */
     async test(id, appOn) { return withCfg(id, async (c) => { log(`בדיקה ידנית: ${nameOf(id)} ${appOn ? 'הדלקה' : 'כיבוי'}`); if (isImpulse(c)) await impulseCommand(id, c, !!appOn); else await sendRelay(c, toDev(c, !!appOn)); return readNow(id); }); },
+    /* one pulse, then the feedback input is sampled for 4 s: shows whether the feedback follows the pulse, and how fast */
+    async feedbackTest(id) {
+      return withCfg(id, async (c) => {
+        if (!isImpulse(c)) throw new Error('המכשיר אינו במצב ממסר צעד');
+        const s = ensure(id);
+        if (s.busy) throw new Error('פולס בביצוע');
+        s.busy = true; s.lock = Date.now() + 30000; refreshUi();
+        try {
+          const before = await readState(c);
+          log(`בדיקת משוב: מצב לפני ${before ? 1 : 0}, שולח פולס אחד`);
+          await sendPulse(c);
+          const res = await waitForState(c, !before, VERIFY_MAX);
+          log(`בדיקת משוב: ${res.ok ? 'המשוב עקב אחרי הפולס' : 'המשוב לא השתנה'} (${res.line.join(' ')})`);
+          return res;
+        } finally { s.lock = Date.now() + LOCK_MS; s.busy = false; refreshUi(); readNow(id); }
+      });
+    },
     async pulse(id) { return withCfg(id, async (c) => { if (!isImpulse(c)) throw new Error('המכשיר אינו במצב ממסר צעד'); await impulseCommand(id, c, 'toggle'); return readNow(id); }); }
   };
 })();

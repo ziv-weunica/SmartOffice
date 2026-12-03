@@ -316,6 +316,7 @@
             <div><label class="set-label">שם משתמש (אם יש סיסמה)</label><input class="in ltr" data-f="user" value="${esc((c && c.user) || '')}" autocomplete="off"></div>
             <div><label class="set-label">סיסמה</label><input class="in ltr" data-f="pass" type="password" value="${esc((c && c.pass) || '')}" autocomplete="new-password"></div>
           </div>
+          <label class="chk-row"><input type="checkbox" class="chk" data-f="retry" ${c && c.retry ? 'checked' : ''}><span>ניסיון פולס נוסף אם המשוב לא השתנה (כבוי מומלץ: אם המשוב איטי, פולס שני יחזיר את האור)</span></label>
           <label class="chk-row"><input type="checkbox" class="chk" data-f="invert" ${c && c.invert ? 'checked' : ''}><span>הממסר הפוך (ההזנה מנותקת כשהרכיב דלוק, למשל חיווט NC)</span></label>
           <div class="dev-actions">
             <button class="btn ghost" data-save>שמור</button>
@@ -333,7 +334,7 @@
     const form = () => {
       const box = $('.dev.open', el); if (!box) return null;
       const v = (f) => box.querySelector(`[data-f="${f}"]`).value;
-      return { id: box.dataset.id, box, cfg: { driver: v('driver'), gen: v('gen'), host: v('host').trim(), channel: +v('channel') || 0, user: v('user').trim(), pass: v('pass'), mode: v('mode'), stateInput: +v('stateInput') || 0, pulse: +v('pulse') || 0.5, invert: box.querySelector('[data-f="invert"]').checked } };
+      return { id: box.dataset.id, box, cfg: { driver: v('driver'), gen: v('gen'), host: v('host').trim(), channel: +v('channel') || 0, user: v('user').trim(), pass: v('pass'), mode: v('mode'), stateInput: +v('stateInput') || 0, pulse: +v('pulse') || 0.5, invert: box.querySelector('[data-f="invert"]').checked, retry: box.querySelector('[data-f="retry"]').checked } };
     };
     const saveBtn = $('[data-save]', el);
     if (saveBtn) {
@@ -390,8 +391,8 @@
     const SH = window.unica.Shelly, ID = 'power.lights';
     el.innerHTML = head('plug', 'אבחון Shelly (מתג ראשי תאורה)') + `
       <div class="shd" data-box></div>
-      <div class="dev-actions"><button class="btn ghost" data-read>קרא מצב עכשיו</button><button class="btn ghost" data-t-on>הדלק</button><button class="btn ghost" data-t-off>כבה</button><button class="btn ghost" data-t-pulse>פולס ידני</button></div>
-      <div class="set-note">"הדלק" ו"כבה" פועלים לוגית: שולחים פולס רק אם המצב שונה מהמבוקש. "פולס ידני" מחליף מצב תמיד. היומן מראה כל פקודה, שגיאה ושינוי מצב (גם מלחצן קיר או מאפליקציית Shelly).</div>
+      <div class="dev-actions"><button class="btn ghost" data-read>קרא מצב עכשיו</button><button class="btn ghost" data-t-on>הדלק</button><button class="btn ghost" data-t-off>כבה</button><button class="btn ghost" data-t-pulse>פולס ידני</button><button class="btn ghost" data-t-fb>בדיקת משוב</button></div>
+      <div class="set-note">"הדלק" ו"כבה" פועלים לוגית: שולחים פולס רק אם המצב שונה מהמבוקש. "פולס ידני" מחליף מצב תמיד. "בדיקת משוב" שולחת פולס אחד ומציגה ביומן איך כניסת המשוב השתנתה לאורך 4 שניות. היומן מראה כל פקודה, שגיאה ושינוי מצב (גם מלחצן קיר או מאפליקציית Shelly).</div>
       <pre class="shlog" data-log></pre>`;
     const ago = (t) => (t ? Math.max(0, Math.round((Date.now() - t) / 1000)) + ' שניות' : '—');
     const paint = () => {
@@ -412,6 +413,7 @@
     $('[data-t-on]', el).onclick = run(() => SH.test(ID, true));
     $('[data-t-off]', el).onclick = run(() => SH.test(ID, false));
     $('[data-t-pulse]', el).onclick = run(() => SH.pulse(ID));
+    $('[data-t-fb]', el).onclick = run(async () => { const r = await SH.feedbackTest(ID); toast(r.ok ? 'המשוב עקב אחרי הפולס' : 'המשוב לא השתנה אחרי הפולס'); });
     paint();
   });
 

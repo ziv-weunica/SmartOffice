@@ -40,7 +40,9 @@
             const j = await r.json();
             return { ok: true, info: { model: j.model || j.type || '', gen: j.gen || 1, name: j.name || j.id || j.mac || '', ver: j.ver || j.fw || '', auth: !!(j.auth_en || j.auth) } };
           } catch (e) {
-            last = e && e.name === 'AbortError' ? 'אין תגובה מהכתובת (זמן קצוב)' : 'החיבור נחסם או נכשל. בדפדפן ב-HTTPS זה צפוי; באפליקציית ה-APK זה אמור לעבוד.';
+            const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+            if (!native) last = 'הבדיקה רצה בדפדפן, והוא חוסם פנייה לכתובת מקומית. הבדיקה האמיתית עובדת רק באפליקציית ה-APK המותקנת בטאבלט.';
+            else last = e && e.name === 'AbortError' ? 'אין תגובה מהרכיב (זמן קצוב). ודא שהטאבלט והרכיב באותה רשת ושהכתובת נכונה.' : `החיבור לרכיב נכשל (${(e && (e.message || e.name)) || 'שגיאה'}). ודא שהכתובת נכונה ושהרשת אינה מבודדת.`;
           }
         }
         return { ok: false, msg: last };

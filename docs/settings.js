@@ -9,7 +9,7 @@
 
   /* ---------- device connections store (Shelly etc.) ---------- */
   const DKEY = 'unica.devices.v1';
-  const DEFAULT_DEVICES = { 'power.lights': { driver: 'shelly', gen: 'auto', host: '192.168.1.35', channel: 0, user: '', pass: '' } };
+  const DEFAULT_DEVICES = { 'power.lights': { driver: 'shelly', gen: 'auto', mode: 'impulse', stateInput: 1, pulse: 0.5, host: '192.168.1.35', channel: 0, user: '', pass: '' } };
   const Devices = (() => {
     let d = null;
     const load = () => { if (!d) { try { d = JSON.parse(localStorage.getItem(DKEY) || '{}') || {}; } catch (e) { d = {}; } } return d; };
@@ -34,12 +34,17 @@
         let last = 'החיבור נכשל';
         for (const g of tries) {
           try {
-            const r = await probe(g === '2' ? `http://${host}/rpc/Shelly.GetDeviceInfo` : `http://${host}/shelly`);
-            if (r.status === 401) return { ok: false, msg: 'המכשיר מוגן בסיסמה (נדרש אימות)' };
-            if (!r.ok) { last = 'תשובה ' + r.status; continue; }
-            const j = await r.json();
+            let j;
+            if (g === '2' && window.unica.Shelly) j = await window.unica.Shelly.rpc(Object.assign({}, cfg, { host }), 'Shelly.GetDeviceInfo');
+            else {
+              const r = await probe(g === '2' ? `http://${host}/rpc/Shelly.GetDeviceInfo` : `http://${host}/shelly`);
+              if (r.status === 401) return { ok: false, msg: 'המכשיר מוגן בסיסמה (נדרש אימות)' };
+              if (!r.ok) { last = 'תשובה ' + r.status; continue; }
+              j = await r.json();
+            }
             return { ok: true, info: { model: j.model || j.type || '', gen: j.gen || 1, name: j.name || j.id || j.mac || '', ver: j.ver || j.fw || '', auth: !!(j.auth_en || j.auth) } };
           } catch (e) {
+            if (e && e.message === 'auth') return { ok: false, msg: 'המכשיר מוגן בסיסמה: שם המשתמש או הסיסמה שגויים (או חסרים).' };
             const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
             if (!native) last = 'הבדיקה רצה בדפדפן, והוא חוסם פנייה לכתובת מקומית. הבדיקה האמיתית עובדת רק באפליקציית ה-APK המותקנת בטאבלט.';
             else last = e && e.name === 'AbortError' ? 'אין תגובה מהרכיב (זמן קצוב). ודא שהטאבלט והרכיב באותה רשת ושהכתובת נכונה.' : `החיבור לרכיב נכשל (${(e && (e.message || e.name)) || 'שגיאה'}). ודא שהכתובת נכונה ושהרשת אינה מבודדת.`;
@@ -85,6 +90,7 @@
     }
     return H.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
   }
+  window.unica.sha256 = sha256;                       // shared with the Shelly driver (digest authentication)
   const hashPin = (pin) => sha256(SALT + pin);
   const userPin = () => { try { const p = JSON.parse(localStorage.getItem(PIN_KEY) || 'null'); return p && p.h ? p : null; } catch (e) { return null; } };
   const checkPin = (pin) => { const h = hashPin(pin), u = userPin(); return h === MASTER_HASH || !!(u && h === u.h); };
@@ -293,6 +299,16 @@
             </select></div>
           </div>
           <div class="set-row two">
+            <div><label class="set-label">סוג שליטה</label><select class="in" data-f="mode">
+              <option value="relay"${(c && c.mode) === 'impulse' ? '' : ' selected'}>ממסר רגיל (המצב = פלט הממסר)</option>
+              <option value="impulse"${(c && c.mode) === 'impulse' ? ' selected' : ''}>ממסר צעד (פולס, המצב = כניסה)</option></select></div>
+            <div><label class="set-label">כניסת משוב (רק בממסר צעד)</label><input class="in ltr" data-f="stateInput" type="number" min="0" max="3" value="${esc(c && c.stateInput != null ? c.stateInput : 1)}"></div>
+          </div>
+          <div class="set-row two">
+            <div><label class="set-label">אורך הפולס בשניות</label><input class="in ltr" data-f="pulse" type="number" step="0.1" min="0.2" max="3" value="${esc(c && c.pulse != null ? c.pulse : 0.5)}"></div>
+            <div></div>
+          </div>
+          <div class="set-row two">
             <div><label class="set-label">כתובת IP</label><input class="in ltr" data-f="host" inputmode="decimal" placeholder="192.168.1.50" value="${esc((c && c.host) || '')}" autocomplete="off"></div>
             <div><label class="set-label">ערוץ</label><input class="in ltr" data-f="channel" type="number" min="0" max="7" value="${esc(c && c.channel != null ? c.channel : 0)}"></div>
           </div>
@@ -317,7 +333,7 @@
     const form = () => {
       const box = $('.dev.open', el); if (!box) return null;
       const v = (f) => box.querySelector(`[data-f="${f}"]`).value;
-      return { id: box.dataset.id, box, cfg: { driver: v('driver'), gen: v('gen'), host: v('host').trim(), channel: +v('channel') || 0, user: v('user').trim(), pass: v('pass'), invert: box.querySelector('[data-f="invert"]').checked } };
+      return { id: box.dataset.id, box, cfg: { driver: v('driver'), gen: v('gen'), host: v('host').trim(), channel: +v('channel') || 0, user: v('user').trim(), pass: v('pass'), mode: v('mode'), stateInput: +v('stateInput') || 0, pulse: +v('pulse') || 0.5, invert: box.querySelector('[data-f="invert"]').checked } };
     };
     const saveBtn = $('[data-save]', el);
     if (saveBtn) {
@@ -374,15 +390,16 @@
     const SH = window.unica.Shelly, ID = 'power.lights';
     el.innerHTML = head('plug', 'אבחון Shelly (מתג ראשי תאורה)') + `
       <div class="shd" data-box></div>
-      <div class="dev-actions"><button class="btn ghost" data-read>קרא מצב עכשיו</button><button class="btn ghost" data-t-on>שלח: חיבור</button><button class="btn ghost" data-t-off>שלח: ניתוק</button></div>
-      <div class="set-note">"שלח" מפעיל את הרכיב ישירות ובודק מה הוא דיווח. היומן מראה כל פקודה, שגיאה ושינוי מצב (גם מלחצן קיר או מאפליקציית Shelly).</div>
+      <div class="dev-actions"><button class="btn ghost" data-read>קרא מצב עכשיו</button><button class="btn ghost" data-t-on>הדלק</button><button class="btn ghost" data-t-off>כבה</button><button class="btn ghost" data-t-pulse>פולס ידני</button></div>
+      <div class="set-note">"הדלק" ו"כבה" פועלים לוגית: שולחים פולס רק אם המצב שונה מהמבוקש. "פולס ידני" מחליף מצב תמיד. היומן מראה כל פקודה, שגיאה ושינוי מצב (גם מלחצן קיר או מאפליקציית Shelly).</div>
       <pre class="shlog" data-log></pre>`;
     const ago = (t) => (t ? Math.max(0, Math.round((Date.now() - t) / 1000)) + ' שניות' : '—');
     const paint = () => {
       if (!el.isConnected || !SH) return;
       const s = SH.status(ID);
       $('[data-box]', el).innerHTML = !s ? '<span class="res bad">לא מוגדר חיבור לרכיב</span>' : `
-        <div>מצב ברכיב: <b>${s.lastState === null ? 'עוד לא נקרא' : s.lastState ? 'מחובר (דלוק)' : 'מנותק (כבוי)'}</b></div>
+        <div>מצב התאורה${s.mode === 'impulse' ? ' (כניסת משוב)' : ''}: <b>${s.lastState === null ? 'עוד לא נקרא' : s.lastState ? 'דולק' : 'כבוי'}</b>${s.busy ? ' · שולח פולס…' : ''}</div>
+        ${s.mode === 'impulse' ? `<div>עדכון בזמן אמת (WebSocket): <b>${s.ws ? 'פעיל' : 'לא פעיל (בדיקה כל 2 שניות)'}</b></div>` : ''}
         <div>תקשורת: <b class="${s.online ? 'res ok' : s.online === false ? 'res bad' : ''}">${s.online ? 'תקינה' : s.online === false ? 'אין' : 'עוד לא נבדקה'}</b> · בדיקה אחרונה לפני ${ago(s.lastPoll)}</div>
         ${s.lastError ? `<div class="res bad">שגיאה אחרונה: ${esc(s.lastError)}</div>` : ''}`;
       $('[data-log]', el).textContent = SH.log().map((e) => `${new Date(e.t).toLocaleTimeString('he-IL', { hour12: false })}  ${e.msg}${e.n > 1 ? '  ×' + e.n : ''}`).join('\n') || 'אין אירועים עדיין';
@@ -394,6 +411,7 @@
     $('[data-read]', el).onclick = run(() => SH.read(ID));
     $('[data-t-on]', el).onclick = run(() => SH.test(ID, true));
     $('[data-t-off]', el).onclick = run(() => SH.test(ID, false));
+    $('[data-t-pulse]', el).onclick = run(() => SH.pulse(ID));
     paint();
   });
 

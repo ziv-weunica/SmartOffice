@@ -280,8 +280,9 @@
   /* ---------- lights: fixed lighting, on/off only, behind a master power switch ---------- */
   const masterRow = (name, on, attr, entity) => {
     const link = entity && window.unica.Shelly ? window.unica.Shelly.status(entity) : null;
-    const offline = !!(link && link.online === false);
-    return `<div class="master-pill${on ? ' on' : ''}${offline ? ' offline' : ''}"><div><b>${esc(name)}</b><small>${offline ? 'אין תקשורת עם הרכיב' : on ? 'ההזנה מחוברת' : 'ההזנה מנותקת'}</small></div>${switchEl(on, `${attr} aria-label="${esc(name)}"`)}</div>`;
+    const offline = !!(link && link.online === false), busy = !!(link && link.busy), impulse = !!(link && link.mode === 'impulse');
+    const sub = offline ? (impulse ? 'לא מחובר' : 'אין תקשורת עם הרכיב') : busy ? 'שולח פולס…' : impulse ? (on ? 'דולק' : 'כבוי') : (on ? 'ההזנה מחוברת' : 'ההזנה מנותקת');
+    return `<div class="master-pill${on ? ' on' : ''}${offline ? ' offline' : ''}${busy ? ' busy' : ''}"><div><b>${esc(name)}</b><small>${sub}</small></div>${switchEl(on, `${attr} aria-label="${esc(name)}" ${busy ? 'disabled' : ''}`)}</div>`;
   };
 
   /* The lighting page has two views: "map" (default) and "list". The choice lives in memory only, so it survives
